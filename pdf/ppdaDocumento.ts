@@ -10,7 +10,7 @@ type Nodo = Record<string, unknown>;
 
 const PAISES = 'ANDORRA · ARUBA · BARBADOS · BRASIL · COSTA RICA · CUBA · ESPAÑA · GRECIA · ITALIA · JAMAICA · MARRUECOS · MÉXICO · MONTENEGRO · PORTUGAL · REPÚBLICA DOMINICANA · TÚNEZ';
 
-export interface RecursosPpda { portada: string; logo: string; logoBlanco: string; banda: string; logoCliente?: string; /** Versión en blanco del logo del cliente, para la portada (fondo oscuro). */ logoClientePortada?: string }
+export interface RecursosPpda { portada: string; logo: string; logoBlanco: string; banda: string; logoCliente?: string; /** Logo del cliente sin fondo, para la portada. */ logoClientePortada?: string }
 
 /** Título de sección: píldora azul corporativo con detalle cian en mayúsculas (como en la vista del informe). Entra en el índice. */
 function h1(texto: string, saltar = true, enIndice = true): Nodo[] {

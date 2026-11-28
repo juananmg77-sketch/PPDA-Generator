@@ -11,7 +11,6 @@ const ft = (n: string) => new URL('../../public/fonts/Montserrat-' + n + '.ttf',
 export const recursos = { portada: url('/brand/ppda/portada.jpg'), logo: url('/brand/ppda/logo-hs.png'), logoBlanco: url('/brand/ppda/logo-hs-blanco.png'), banda: url('/brand/ppda/banda-degradado.png') };
 /** Logo de cliente y firma de prueba: imágenes neutras (no son de ninguna marca). */
 export const logoCliente = 'data:image/png;base64,' + readFileSync(new URL('./logo-cliente-prueba.png', import.meta.url)).toString('base64');
-export const logoClientePortada = 'data:image/png;base64,' + readFileSync(new URL('./logo-cliente-prueba-blanco.png', import.meta.url)).toString('base64');
 const firmaPrueba = 'data:image/png;base64,' + readFileSync(new URL('./firma-prueba.png', import.meta.url)).toString('base64');
 
 const PRIOS = ['1', '2', '3', ''] as const;
@@ -42,7 +41,7 @@ const PdfPrinter = require('pdfmake');
 export async function generarPdfNode(st: AppState, op: OpcionesPpda = {}): Promise<Buffer> {
   const printer = new PdfPrinter({ Montserrat: { normal: ft('Regular'), bold: ft('SemiBold'), italics: ft('Regular'), bolditalics: ft('SemiBold') } });
   const modelo = construirModeloPpda(st, { fecha: new Date('2026-11-28T12:00:00'), ...op });
-  const doc = printer.createPdfKitDocument(definicionPpda(modelo, { ...recursos, logoCliente: st.hotelData.logo || undefined, logoClientePortada: st.hotelData.logo ? logoClientePortada : undefined }));
+  const doc = printer.createPdfKitDocument(definicionPpda(modelo, { ...recursos, logoCliente: st.hotelData.logo || undefined }));
   const trozos: Buffer[] = [];
   await new Promise<void>((res) => { doc.on('data', (c: Buffer) => trozos.push(c)); doc.on('end', () => res()); doc.end(); });
   return Buffer.concat(trozos);

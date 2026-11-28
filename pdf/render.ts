@@ -29,7 +29,7 @@ function celda(c: Texto | Celda, i: number, alinear: string | undefined): Nodo {
   switch (x.estilo) {
     case 'p1': case 'p2': case 'p3': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.marino };
     case 'nivel': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.texto };
-    case 'grupo': return { ...base, bold: true, color: COLOR.texto2, fillColor: COLOR.fondo, fontSize: TAM.cabTabla };
+    case 'grupo': return { ...base, bold: true, color: COLOR.blanco, fillColor: COLOR.marca, fontSize: 8.5, characterSpacing: 0.8, margin: [0, 2, 0, 2] };
     case 'gris': return { ...base, color: x.color ?? COLOR.gris2 };
     case 'negrita': return { ...base, bold: true, color: x.color ?? COLOR.texto2 };
     default: return base;

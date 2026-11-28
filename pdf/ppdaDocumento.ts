@@ -8,6 +8,8 @@ import type { AnexoDoc } from './tipos.ts';
 
 type Nodo = Record<string, unknown>;
 
+const PAISES = 'ANDORRA · ARUBA · BARBADOS · BRASIL · COSTA RICA · CUBA · ESPAÑA · GRECIA · ITALIA · JAMAICA · MARRUECOS · MÉXICO · MONTENEGRO · PORTUGAL · REPÚBLICA DOMINICANA · TÚNEZ';
+
 export interface RecursosPpda { portada: string; logo: string; logoBlanco: string; banda: string; logoCliente?: string }
 
 /** Título de sección: píldora azul corporativo con detalle cian en mayúsculas (como en la vista del informe). Entra en el índice. */
@@ -50,8 +52,7 @@ function portada(m: ModeloPpda): Nodo[] {
 
 export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, unknown> {
   const { ancho, alto, margen } = PAGINA;
-  const encabezado = `PPDA · ${m.meta.nombre}`.toUpperCase();
-  const control = [...h1('Control de versiones y confidencialidad', false, false), ...bloques(m.control)];
+    const control = [...h1('Control de versiones y confidencialidad', false, false), ...bloques(m.control)];
   const indice: Nodo[] = [
     ...h1('Índice', true, false),
     { toc: { numberStyle: { fontSize: TAM.cuerpo, color: COLOR.texto2, bold: true } }, fontSize: TAM.cuerpo, margin: [0, 0, 0, 4] },
@@ -67,13 +68,17 @@ export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, u
     images: { portada: r.portada, logo: r.logo, logoBlanco: r.logoBlanco, banda: r.banda, ...(r.logoCliente ? { logoCliente: r.logoCliente } : {}) },
     // La primera página lleva la imagen corporativa con las ondas; el resto, fondo blanco
     background: (pagina: number) => (pagina === 1 ? { image: 'portada', absolutePosition: { x: 0, y: 0 }, width: ancho, height: alto } : [{ image: 'banda', absolutePosition: { x: 0, y: 0 }, width: ancho, height: 3 * MM }, { image: 'banda', absolutePosition: { x: 0, y: alto - 8 * MM }, width: ancho, height: 8 * MM }]),
+    // Encabezado corporativo: logo de HS Consulting Group a la izquierda, logo del cliente a la derecha, países de operación y línea fina
     header: (pagina: number) => (pagina === 1 ? null : [
-      { margin: [margen.lat, 8 * MM, margen.lat, 0], columns: [
-        { image: 'logo', height: 11 * MM, width: 11 * MM * (700 / 244), alignment: 'left' },
-        { width: '*', text: encabezado, fontSize: TAM.encabezado, color: COLOR.gris, alignment: 'center', margin: [8, 10, 8, 0] },
-        r.logoCliente ? { image: 'logoCliente', fit: [90, 11 * MM], alignment: 'right', width: 90 } : { width: 11 * MM * (700 / 244), text: '' },
+      { margin: [margen.lat, 7 * MM, margen.lat, 0], stack: [
+        { columns: [
+          { image: 'logo', height: 11 * MM, width: 11 * MM * (700 / 244), alignment: 'left' },
+          { width: '*', text: '' },
+          r.logoCliente ? { image: 'logoCliente', fit: [100, 11 * MM], alignment: 'right', width: 100 } : { width: 100, text: '' },
+        ] },
+        { text: PAISES, fontSize: 4.6, color: COLOR.gris, alignment: 'center', margin: [0, 6, 0, 0] },
       ] },
-      { canvas: [{ type: 'line', x1: margen.lat, y1: 0, x2: ancho - margen.lat, y2: 0, lineWidth: 1.5, lineColor: COLOR.marino }], absolutePosition: { x: 0, y: 21.5 * MM } },
+      { canvas: [{ type: 'line', x1: margen.lat, y1: 0, x2: ancho - margen.lat, y2: 0, lineWidth: 0.75, lineColor: CORPORATIVO.azul }], absolutePosition: { x: 0, y: 25 * MM } },
     ]),
     // El pie va en el flujo normal (pdfmake no pinta texto con absolutePosition en el pie): la banda de color se dibuja en el fondo
     footer: (pagina: number, total: number) => (pagina === 1 ? null : [

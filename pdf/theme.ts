@@ -39,7 +39,7 @@ export const TAM = {
 /** Página A4 vertical. Márgenes: superior 25 mm, inferior 28 mm, laterales 19 mm. */
 export const PAGINA = {
   ancho: 210 * MM, alto: 297 * MM,
-  margen: { sup: 25 * MM, inf: 28 * MM, lat: 19 * MM },
+  margen: { sup: 32 * MM, inf: 28 * MM, lat: 19 * MM },
   get anchoUtil() { return this.ancho - 2 * this.margen.lat; },
 } as const;
 

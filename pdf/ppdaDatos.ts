@@ -94,7 +94,7 @@ const aniosDelPlan = (st: AppState): number[] => {
 };
 
 /** Un objetivo como bloque del documento. */
-const bloqueObjetivo = (o: Objective): BloqueDoc => ({ k: 'objetivo', codigo: limpio(o.codigo), descripcion: limpio(o.descripcion), meta: limpio(o.meta), plazo: plazo(o.plazo), responsable: limpio(o.responsable), acciones: (o.actions ?? []).map((a) => [limpio(a.codigo), limpio(a.descripcion), limpio(a.responsable), plazo(a.plazo, '—')]) });
+const bloqueObjetivo = (o: Objective, color?: string): BloqueDoc => ({ k: 'objetivo', codigo: limpio(o.codigo), descripcion: limpio(o.descripcion), meta: limpio(o.meta), plazo: plazo(o.plazo), responsable: limpio(o.responsable), acciones: (o.actions ?? []).map((a) => [limpio(a.codigo), limpio(a.descripcion), limpio(a.responsable), plazo(a.plazo, '—')]), ...(color ? { color } : {}) });
 
 // Fases del plan a las que pertenecen los objetivos estándar (OE1–OE14), con los colores y nombres de las etapas del asistente
 const FASES_OBJETIVOS: Array<{ desde: number; hasta: number; num: number; nombre: string; descripcion: string; color: string }> = [
@@ -109,15 +109,15 @@ const FASES_OBJETIVOS: Array<{ desde: number; hasta: number; num: number; nombre
 /** Agrupa los objetivos por fase del plan (como en el asistente). Si ninguno es un objetivo estándar, se muestran seguidos y sin grupos. */
 function agruparObjetivos(objs: Objective[]): BloqueDoc[] {
   const fase = (o: Objective) => { const n = Number(/^OE(\d+)$/i.exec(limpio(o.codigo))?.[1]); return FASES_OBJETIVOS.find((f) => n >= f.desde && n <= f.hasta); };
-  if (!objs.some(fase)) return objs.map(bloqueObjetivo);
+  if (!objs.some(fase)) return objs.map((o) => bloqueObjetivo(o));
   const salida: BloqueDoc[] = [];
   for (const f of FASES_OBJETIVOS) {
     const del = objs.filter((o) => fase(o) === f);
     if (!del.length) continue;
-    salida.push({ k: 'banda', titulo: `Etapa ${f.num} · ${f.nombre}`, subtitulo: f.descripcion, fondo: TINTE[f.color], color: f.color }, ...del.map(bloqueObjetivo));
+    salida.push({ k: 'banda', titulo: `Etapa ${f.num} · ${f.nombre}`, subtitulo: f.descripcion, fondo: TINTE[f.color], color: f.color }, ...del.map((o) => bloqueObjetivo(o, f.color)));
   }
   const otros = objs.filter((o) => !fase(o));
-  if (otros.length) salida.push({ k: 'banda', titulo: 'Otros objetivos', fondo: COLOR.fondo, color: COLOR.gris }, ...otros.map(bloqueObjetivo));
+  if (otros.length) salida.push({ k: 'banda', titulo: 'Otros objetivos', fondo: COLOR.fondo, color: COLOR.gris }, ...otros.map((o) => bloqueObjetivo(o)));
   return salida;
 }
 

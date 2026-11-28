@@ -35,7 +35,7 @@ export type BloqueDoc =
   /** Ficha de datos en dos columnas (etiqueta arriba, valor debajo). */
   | { k: 'ficha'; filas: Array<[Texto, Texto]> }
   /** Objetivo: caja con su código en pastilla, descripción, línea meta/plazo/responsable y tabla de acciones. */
-  | { k: 'objetivo'; codigo: Texto; descripcion: Texto; meta: Texto; plazo: Texto; responsable: Texto; acciones: Texto[][] }
+  | { k: 'objetivo'; codigo: Texto; descripcion: Texto; meta: Texto; plazo: Texto; responsable: Texto; acciones: Texto[][]; /** Color de la etapa a la que pertenece (código del objetivo y referencias de acciones). */ color?: string }
   /** Bloque de firmas: dos columnas con espacio de firma (imagen opcional), línea, nombre, cargo y fecha. */
   | { k: 'firmas'; izquierda: { titulo: Texto; nombre: Texto; cargo: Texto; firma?: string }; derecha: { titulo: Texto; nombre: Texto; cargo: Texto; firma?: string } }
   /** Salto de página (los anexos y las secciones principales empiezan en página nueva). */

@@ -137,11 +137,11 @@ function ficha(b: Extract<BloqueDoc, { k: 'ficha' }>): Nodo[] {
 function objetivo(b: Extract<BloqueDoc, { k: 'objetivo' }>): Nodo[] {
   const cuatro = (c: Nodo, ...resto: Nodo[]): Nodo[] => [c, ...resto];
   const cab: Nodo[][] = [
-    cuatro({ text: b.codigo, bold: true, color: COLOR.blanco, fillColor: COLOR.marca, alignment: 'center', fontSize: TAM.tabla }, { text: fragmentos(b.descripcion), bold: true, color: COLOR.texto2, colSpan: 3, fontSize: TAM.cuerpo }, {}, {}),
+    cuatro({ text: b.codigo, bold: true, color: COLOR.blanco, fillColor: b.color ?? COLOR.marca, alignment: 'center', fontSize: TAM.tabla }, { text: fragmentos(b.descripcion), bold: true, color: COLOR.texto2, colSpan: 3, fontSize: TAM.cuerpo }, {}, {}),
     cuatro({ text: fragmentos(`**Meta:** ${b.meta}   ·   **Plazo:** ${b.plazo}   ·   **Responsable:** ${b.responsable}`), colSpan: 4, fontSize: TAM.tabla, color: COLOR.texto }, {}, {}, {}),
     ['Ref.', 'Acción', 'Responsable', 'Plazo'].map((t) => ({ text: t.toUpperCase(), bold: true, color: COLOR.gris, fontSize: 7, fillColor: COLOR.blanco })),
   ];
-  const acciones: Nodo[][] = b.acciones.length ? b.acciones.map((a) => a.map((t, i) => ({ text: fragmentos(t), fontSize: TAM.tabla, ...(i === 0 ? { bold: true, color: COLOR.marca } : {}) }))) : [[{ text: 'Sin acciones definidas', color: COLOR.gris, colSpan: 4, fontSize: TAM.tabla }, {}, {}, {}]];
+  const acciones: Nodo[][] = b.acciones.length ? b.acciones.map((a) => a.map((t, i) => ({ text: fragmentos(t), fontSize: TAM.tabla, ...(i === 0 ? { bold: true, color: b.color ?? COLOR.marca } : {}) }))) : [[{ text: 'Sin acciones definidas', color: COLOR.gris, colSpan: 4, fontSize: TAM.tabla }, {}, {}, {}]];
   return [{
     margin: [0, 2, 0, 8], ...(b.acciones.length <= 8 ? { unbreakable: true } : {}),
     table: { widths: [46, '*', 96, 58], headerRows: 3, dontBreakRows: true, body: [...cab, ...acciones] },

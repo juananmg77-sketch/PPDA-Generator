@@ -7,7 +7,7 @@ import { COLOR } from '../theme.ts';
 
 // Semáforo del anexo: verde = permitido, ámbar = condicionado, rojo = prohibido
 const V = { color: '#047857', fondo: '#ECFDF5' };
-const A = { color: '#B45309', fondo: '#FFFBEB' };
+const A = { color: '#CA8A04', fondo: '#FEF9C3' };
 const R = { color: '#B91C1C', fondo: '#FEF2F2' };
 const cod = (c: string, t: { color: string; fondo: string }): Celda => ({ texto: c, estilo: 'nivel', fondo: t.color, color: '#FFFFFF' });
 const fila = (c: string, t: { color: string; fondo: string }, sit: string, cond: string, dest: string, etiqueta?: string): Celda[] => [cod(c, t), { texto: etiqueta ? `**${etiqueta}**\n${sit}` : sit, fondo: t.fondo }, { texto: cond }, { texto: dest }];

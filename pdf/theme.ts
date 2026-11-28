@@ -21,7 +21,7 @@ export const COLOR = {
   verdeTexto: '#047857',// texto de jerarquía destacado (emerald-700)
   // Prioridades y estados (fondo / texto)
   p1: { fondo: '#FEF2F2', texto: '#B91C1C' },  // red-50: fila de prioridad 1
-  p2: { fondo: '#FFFBEB', texto: '#B45309' },
+  p2: { fondo: '#FEF9C3', texto: '#A16207' },
   p3: { fondo: '#ECFDF5', texto: '#047857' },
 } as const;
 

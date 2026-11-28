@@ -26,25 +26,24 @@ function cabeceraAnexo(a: AnexoDoc): Nodo[] {
     layout: { hLineWidth: (i: number, n: { table: { body: unknown[] } }) => (i === 0 || i === n.table.body.length ? 0.75 : 0.25), vLineWidth: () => 0, hLineColor: () => COLOR.borde, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4, fillColor: (i: number) => (i % 2 === 0 ? COLOR.fondo : null) } }];
 }
 
-/** Portada con el aspecto de la cabecera del informe: logos, título, línea gruesa y bloque de datos. */
+/** Portada con la imagen corporativa: fondo de ondas, logo en blanco, título y bloque de datos. */
 function portada(m: ModeloPpda): Nodo[] {
-  const { ancho, margen } = PAGINA;
-  const util = ancho - 2 * margen.lat;
-  const dato = (k: string, v: string): Nodo => ({ stack: [{ text: k, fontSize: 7, bold: true, color: COLOR.gris2, characterSpacing: 0.8 }, { text: v, fontSize: 11, bold: true, color: COLOR.marino, margin: [0, 1, 0, 8] }] });
+  const { ancho, alto, margen } = PAGINA;
+  const caja: Nodo = { absolutePosition: { x: margen.lat, y: alto - 205 }, table: { widths: [(ancho - 2 * margen.lat - 40) / 2, (ancho - 2 * margen.lat - 40) / 2], body: [
+    [{ stack: [{ text: 'VERSIÓN', fontSize: 6.5, bold: true, color: COLOR.cian }, { text: m.meta.version === '—' ? 'Sin numerar' : m.meta.version, fontSize: 11, bold: true, color: COLOR.blanco }] }, { stack: [{ text: 'FECHA', fontSize: 6.5, bold: true, color: COLOR.cian }, { text: m.meta.fecha, fontSize: 11, bold: true, color: COLOR.blanco }] }],
+    [{ stack: [{ text: 'ESTADO', fontSize: 6.5, bold: true, color: COLOR.cian, margin: [0, 6, 0, 0] }, { text: m.meta.estado, fontSize: 11, bold: true, color: COLOR.blanco }] }, { stack: [{ text: 'PERIODO DEL PLAN', fontSize: 6.5, bold: true, color: COLOR.cian, margin: [0, 6, 0, 0] }, { text: m.meta.periodo, fontSize: 11, bold: true, color: COLOR.blanco }] }],
+  ] }, layout: { hLineWidth: (i: number) => (i === 0 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => COLOR.cian, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 8, paddingBottom: () => 2 } };
   return [
-    { columns: [
-      { image: 'logo', width: 150, alignment: 'left' },
-      { width: '*', text: '' },
-      m.meta.logoCliente ? { image: 'logoCliente', fit: [150, 70], alignment: 'right', width: 150 } : { text: '', width: 150 },
-    ], margin: [0, 10, 0, 0] },
-    { text: 'PLAN DE PREVENCIÓN DE LAS PÉRDIDAS', fontSize: 19, bold: true, color: COLOR.marino, margin: [0, 150, 0, 0] },
-    { text: 'Y EL DESPERDICIO ALIMENTARIO', fontSize: 15, bold: true, color: COLOR.gris, margin: [0, 4, 0, 8], characterSpacing: 1 },
-    { text: 'SEGÚN LEY 1/2025 DE PREVENCIÓN DE LAS PÉRDIDAS Y DESPERDICIO ALIMENTARIO', fontSize: 8, bold: true, color: COLOR.gris2, characterSpacing: 0.8 },
-    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: util, y2: 0, lineWidth: 2, lineColor: COLOR.marino }], margin: [0, 18, 0, 18] },
-    { text: m.meta.nombre, fontSize: 16, bold: true, color: COLOR.marino },
-    { text: m.meta.razonSocial.toUpperCase(), fontSize: 9, bold: true, color: COLOR.gris, margin: [0, 2, 0, 30] },
-    { table: { widths: ['*', '*'], body: [[dato('VERSIÓN', m.meta.version === '—' ? 'Sin numerar' : m.meta.version), dato('FECHA', m.meta.fecha)], [dato('ESTADO', m.meta.estado), dato('PERIODO DEL PLAN', m.meta.periodo)]] },
-      layout: { hLineWidth: (i: number, n: { table: { body: unknown[] } }) => (i === 0 || i === n.table.body.length ? 0.5 : 0), vLineWidth: (i: number) => (i === 0 || i === 2 ? 0.5 : 0), hLineColor: () => COLOR.borde, vLineColor: () => COLOR.borde, paddingLeft: () => 12, paddingRight: () => 12, paddingTop: () => 10, paddingBottom: () => 0, fillColor: () => COLOR.fondo } },
+    { image: 'logoBlanco', absolutePosition: { x: margen.lat, y: 36 }, width: 110 },
+    ...(m.meta.logoCliente ? [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 104, h: 54, color: '#FFFFFF' }], absolutePosition: { x: ancho - margen.lat - 104, y: 30 } }, { image: 'logoCliente', absolutePosition: { x: ancho - margen.lat - 100, y: 33 }, fit: [96, 48], alignment: 'center' }] : []),
+    { absolutePosition: { x: margen.lat, y: alto * 0.34 }, width: ancho - 2 * margen.lat, stack: [
+      { text: TITULO_DOCUMENTO.toUpperCase(), fontSize: TAM.portadaTitulo, bold: false, color: COLOR.blanco, lineHeight: 1.15 },
+      { text: m.meta.subtitulo, fontSize: 13, color: COLOR.cian, margin: [0, 10, 0, 18] },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: ancho - 2 * margen.lat, y2: 0, lineWidth: 1.2, lineColor: COLOR.cian }] },
+      { text: m.meta.nombre, fontSize: 15, bold: true, color: COLOR.blanco, margin: [0, 14, 0, 2] },
+      { text: m.meta.razonSocial, fontSize: 10, color: COLOR.blanco },
+    ] },
+    caja,
     { text: '', pageBreak: 'after', fontSize: 1 },
   ];
 }
@@ -65,7 +64,9 @@ export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, u
     pageMargins: [margen.lat, margen.sup, margen.lat, margen.inf],
     info: { title: `PPDA – ${m.meta.nombre}`, author: 'HS Consulting Group', subject: `${TITULO_DOCUMENTO} – Ley 1/2025`, creator: 'HS GREEN', keywords: 'PPDA, desperdicio alimentario, Ley 1/2025' },
     defaultStyle: { font: FUENTE.familia, fontSize: TAM.cuerpo, color: COLOR.texto, lineHeight: TAM.interlineado, alignment: 'left' },
-    images: { logo: r.logo, ...(r.logoCliente ? { logoCliente: r.logoCliente } : {}) },
+    images: { portada: r.portada, logo: r.logo, logoBlanco: r.logoBlanco, ...(r.logoCliente ? { logoCliente: r.logoCliente } : {}) },
+    // La primera página lleva la imagen corporativa con las ondas; el resto, fondo blanco
+    background: (pagina: number) => (pagina === 1 ? { image: 'portada', absolutePosition: { x: 0, y: 0 }, width: ancho, height: alto } : null),
     header: (pagina: number) => (pagina === 1 ? null : [
       { margin: [margen.lat, 8 * MM, margen.lat, 0], columns: [
         { image: 'logo', height: 11 * MM, width: 11 * MM * (700 / 244), alignment: 'left' },

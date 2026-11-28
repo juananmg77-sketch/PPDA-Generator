@@ -7,10 +7,10 @@ import { COLOR } from '../theme.ts';
 
 // Semáforo del anexo: verde = permitido, ámbar = condicionado, rojo = prohibido
 const V = { color: '#047857', fondo: '#ECFDF5' };
-const A = { color: '#CA8A04', fondo: '#FEF9C3' };
+const A = { color: '#CA8A04', fondo: '#FEF9C3', relleno: '#FACC15', letra: '#713F12' };
 const R = { color: '#B91C1C', fondo: '#FEF2F2' };
-const cod = (c: string, t: { color: string; fondo: string }): Celda => ({ texto: c, estilo: 'nivel', fondo: t.color, color: '#FFFFFF' });
-const fila = (c: string, t: { color: string; fondo: string }, sit: string, cond: string, dest: string, etiqueta?: string): Celda[] => [cod(c, t), { texto: etiqueta ? `**${etiqueta}**\n${sit}` : sit, fondo: t.fondo }, { texto: cond }, { texto: dest }];
+const cod = (c: string, t: { color: string; fondo: string; relleno?: string; letra?: string }): Celda => ({ texto: c, estilo: 'nivel', fondo: t.relleno ?? t.color, color: t.letra ?? '#FFFFFF' });
+const fila = (c: string, t: { color: string; fondo: string; relleno?: string; letra?: string }, sit: string, cond: string, dest: string, etiqueta?: string): Celda[] => [cod(c, t), { texto: etiqueta ? `**${etiqueta}**\n${sit}` : sit, fondo: t.fondo }, { texto: cond }, { texto: dest }];
 
 const CAB = ['Cód.', 'Situación del alimento', 'Condiciones que deben cumplirse', 'Destino permitido'];
 const ANCHOS: Array<number | '*' | 'auto'> = [30, 118, '*', 128];
@@ -27,7 +27,7 @@ export function anexoDecision(ctx: ContextoAnexo): AnexoDoc {
     ] },
     { k: 'tarjetas', items: [
       { titulo: 'A · Permitido', texto: 'No expuesto al cliente. Uso único.', ...V },
-      { titulo: 'B · Condicionado', texto: 'Con protección. Ante la duda, descartar.', ...A },
+      { titulo: 'B · Condicionado', texto: 'Con protección. Ante la duda, descartar.', color: A.color, fondo: A.fondo },
       { titulo: 'C · Prohibido', texto: 'Expuesto sin protección. Descartar.', ...R },
     ] },
 

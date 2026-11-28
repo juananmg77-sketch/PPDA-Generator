@@ -28,6 +28,29 @@ export async function reducirImagen(dataUrl: string, altoMax: number): Promise<s
   });
 }
 
+/** Logo del cliente en blanco para fondos oscuros (portada): el fondo claro o transparente desaparece y el resto se pinta de blanco. */
+export async function logoEnBlanco(dataUrl: string): Promise<string> {
+  if (!dataUrl.startsWith('data:image')) return '';
+  return await new Promise<string>((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); if (!g) return res('');
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) {
+        const claro = (d.data[i] + d.data[i + 1] + d.data[i + 2]) / 3 > 235;
+        d.data[i] = d.data[i + 1] = d.data[i + 2] = 255;
+        if (claro) d.data[i + 3] = 0;
+      }
+      g.putImageData(d, 0, 0);
+      res(c.toDataURL('image/png'));
+    };
+    img.onerror = () => res('');
+    img.src = dataUrl;
+  });
+}
+
 export async function generarPpdaPdf(state: AppState, opciones: OpcionesPpda = {}, base = ''): Promise<{ blob: Blob; nombre: string }> {
   const [{ default: pdfMake }, [portada, logo, logoBlanco, banda], fuentes, logoCliente, firmaDir, firmaCon] = await Promise.all([
     import('pdfmake/build/pdfmake'),
@@ -37,11 +60,12 @@ export async function generarPpdaPdf(state: AppState, opciones: OpcionesPpda = {
     state.directorSignature ? reducirImagen(state.directorSignature, 200) : Promise.resolve(''),
     state.consultantSignature ? reducirImagen(state.consultantSignature, 200) : Promise.resolve(''),
   ]);
+  const logoClientePortada = logoCliente ? await logoEnBlanco(logoCliente) : '';
   pdfMake.vfs = Object.fromEntries(fuentes);
   pdfMake.fonts = { [FUENTE.familia]: { normal: FUENTE.normal, bold: FUENTE.negrita, italics: FUENTE.normal, bolditalics: FUENTE.negrita } };
   const estado = { ...state, hotelData: { ...state.hotelData, logo: logoCliente }, directorSignature: firmaDir, consultantSignature: firmaCon };
   const modelo = construirModeloPpda(estado, opciones);
-  const def = definicionPpda(modelo, { portada, logo, logoBlanco, banda, logoCliente: logoCliente || undefined });
+  const def = definicionPpda(modelo, { portada, logo, logoBlanco, banda, logoCliente: logoCliente || undefined, logoClientePortada: logoClientePortada || undefined });
   const blob = await new Promise<Blob>((res, rej) => { try { pdfMake.createPdf(def as never).getBlob((b: Blob) => res(b)); } catch (e) { rej(e); } });
   return { blob, nombre: nombreArchivoPpda(state, opciones.fecha) };
 }

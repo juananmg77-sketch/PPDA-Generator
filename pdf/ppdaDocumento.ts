@@ -10,7 +10,7 @@ type Nodo = Record<string, unknown>;
 
 const PAISES = 'ANDORRA · ARUBA · BARBADOS · BRASIL · COSTA RICA · CUBA · ESPAÑA · GRECIA · ITALIA · JAMAICA · MARRUECOS · MÉXICO · MONTENEGRO · PORTUGAL · REPÚBLICA DOMINICANA · TÚNEZ';
 
-export interface RecursosPpda { portada: string; logo: string; logoBlanco: string; banda: string; logoCliente?: string }
+export interface RecursosPpda { portada: string; logo: string; logoBlanco: string; banda: string; logoCliente?: string; /** Versión en blanco del logo del cliente, para la portada (fondo oscuro). */ logoClientePortada?: string }
 
 /** Título de sección: píldora azul corporativo con detalle cian en mayúsculas (como en la vista del informe). Entra en el índice. */
 function h1(texto: string, saltar = true, enIndice = true): Nodo[] {
@@ -31,13 +31,13 @@ function cabeceraAnexo(a: AnexoDoc): Nodo[] {
 /** Portada con la imagen corporativa: fondo de ondas, logo en blanco, título y bloque de datos. */
 function portada(m: ModeloPpda): Nodo[] {
   const { ancho, alto, margen } = PAGINA;
-  const caja: Nodo = { absolutePosition: { x: margen.lat, y: alto - 205 }, table: { widths: [(ancho - 2 * margen.lat - 40) / 2, (ancho - 2 * margen.lat - 40) / 2], body: [
+  const caja: Nodo = { absolutePosition: { x: margen.lat, y: alto - 205 }, table: { widths: [(ancho - 2 * margen.lat) / 2, (ancho - 2 * margen.lat) / 2], body: [
     [{ stack: [{ text: 'VERSIÓN', fontSize: 6.5, bold: true, color: COLOR.cian }, { text: m.meta.version === '—' ? 'Sin numerar' : m.meta.version, fontSize: 11, bold: true, color: COLOR.blanco }] }, { stack: [{ text: 'FECHA', fontSize: 6.5, bold: true, color: COLOR.cian }, { text: m.meta.fecha, fontSize: 11, bold: true, color: COLOR.blanco }] }],
     [{ stack: [{ text: 'ESTADO', fontSize: 6.5, bold: true, color: COLOR.cian, margin: [0, 6, 0, 0] }, { text: m.meta.estado, fontSize: 11, bold: true, color: COLOR.blanco }] }, { stack: [{ text: 'PERIODO DEL PLAN', fontSize: 6.5, bold: true, color: COLOR.cian, margin: [0, 6, 0, 0] }, { text: m.meta.periodo, fontSize: 11, bold: true, color: COLOR.blanco }] }],
   ] }, layout: { hLineWidth: (i: number) => (i === 0 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => COLOR.cian, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 8, paddingBottom: () => 2 } };
   return [
     { image: 'logoBlanco', absolutePosition: { x: margen.lat, y: 36 }, width: 110 },
-    ...(m.meta.logoCliente ? [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 104, h: 54, color: '#FFFFFF' }], absolutePosition: { x: ancho - margen.lat - 104, y: 30 } }, { image: 'logoCliente', absolutePosition: { x: ancho - margen.lat - 100, y: 33 }, fit: [96, 48], alignment: 'center' }] : []),
+    ...(m.meta.logoCliente ? [{ image: 'logoClientePortada', absolutePosition: { x: ancho - margen.lat - 120, y: 30 }, fit: [120, 56] }] : []),
     { absolutePosition: { x: margen.lat, y: alto * 0.34 }, width: ancho - 2 * margen.lat, stack: [
       { text: TITULO_DOCUMENTO.toUpperCase(), fontSize: TAM.portadaTitulo, bold: false, color: COLOR.blanco, lineHeight: 1.15 },
       { text: m.meta.subtitulo, fontSize: 13, color: COLOR.cian, margin: [0, 10, 0, 18] },
@@ -65,7 +65,7 @@ export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, u
     pageMargins: [margen.lat, margen.sup, margen.lat, margen.inf],
     info: { title: `PPDA – ${m.meta.nombre}`, author: 'HS Consulting Group', subject: `${TITULO_DOCUMENTO} – Ley 1/2025`, creator: 'HS GREEN', keywords: 'PPDA, desperdicio alimentario, Ley 1/2025' },
     defaultStyle: { font: FUENTE.familia, fontSize: TAM.cuerpo, color: COLOR.texto, lineHeight: TAM.interlineado, alignment: 'left' },
-    images: { portada: r.portada, logo: r.logo, logoBlanco: r.logoBlanco, banda: r.banda, ...(r.logoCliente ? { logoCliente: r.logoCliente } : {}) },
+    images: { portada: r.portada, logo: r.logo, logoBlanco: r.logoBlanco, banda: r.banda, ...(r.logoCliente ? { logoCliente: r.logoCliente } : {}), ...((r.logoClientePortada ?? r.logoCliente) ? { logoClientePortada: (r.logoClientePortada ?? r.logoCliente)! } : {}) },
     // La primera página lleva la imagen corporativa con las ondas; el resto, fondo blanco
     background: (pagina: number) => (pagina === 1 ? { image: 'portada', absolutePosition: { x: 0, y: 0 }, width: ancho, height: alto } : [{ image: 'banda', absolutePosition: { x: 0, y: 0 }, width: ancho, height: 3 * MM }, { image: 'banda', absolutePosition: { x: 0, y: alto - 8 * MM }, width: ancho, height: 8 * MM }]),
     // Encabezado corporativo: logo de HS Consulting Group a la izquierda, logo del cliente a la derecha, países de operación y línea fina

@@ -46,23 +46,23 @@ export function nombreArchivoPpda(state: AppState, fecha = new Date()): string {
 }
 
 // Etapas del diagnóstico con los mismos colores y numeración que el asistente (DiagnosisForm)
-const ETAPAS_WIZARD: Array<{ clave: string; num: number; etiqueta: string; color: string }> = [
-  { clave: 'DIRECCI', num: 0, etiqueta: 'Dirección y estrategia', color: '#9333EA' },
-  { clave: 'COMPRAS', num: 1, etiqueta: 'Compras y almacenamiento', color: '#0284C7' },
-  { clave: 'ALMACEN', num: 1, etiqueta: 'Compras y almacenamiento', color: '#0284C7' },
-  { clave: 'PREPARA', num: 2, etiqueta: 'Preparación y producción', color: '#D97706' },
-  { clave: 'FIN SERVICIO', num: 4, etiqueta: 'Fin de servicio / buffet', color: '#EA580C' },
-  { clave: 'SERVICIO', num: 3, etiqueta: 'Servicio de alimentos', color: '#059669' },
-  { clave: 'BUFFET', num: 4, etiqueta: 'Fin de servicio / buffet', color: '#EA580C' },
-  { clave: 'MEDICI', num: 5, etiqueta: 'Medición y control', color: '#7C3AED' },
-  { clave: 'FORMACI', num: 6, etiqueta: 'Formación y sensibilización', color: '#0D9488' },
-  { clave: 'VALORIZ', num: 7, etiqueta: 'Valorización', color: '#16A34A' },
+const ETAPAS_WIZARD: Array<{ clave: string; num: number; etiqueta: string; color: string; descripcion: string }> = [
+  { clave: 'DIRECCI', num: 0, etiqueta: 'Dirección y estrategia', color: '#9333EA', descripcion: 'Compromisos de gestión, política PPDA y estructura organizativa' },
+  { clave: 'COMPRAS', num: 1, etiqueta: 'Compras y almacenamiento', color: '#0284C7', descripcion: 'Gestión de entradas, stock y caducidades' },
+  { clave: 'ALMACEN', num: 1, etiqueta: 'Compras y almacenamiento', color: '#0284C7', descripcion: 'Gestión de entradas, stock y caducidades' },
+  { clave: 'PREPARA', num: 2, etiqueta: 'Preparación y producción', color: '#D97706', descripcion: 'Mermas en cocina, mise en place y aprovechamiento de subproductos' },
+  { clave: 'FIN SERVICIO', num: 4, etiqueta: 'Fin de servicio / buffet', color: '#EA580C', descripcion: 'Excedentes de buffet, showcooking y snack bar' },
+  { clave: 'SERVICIO', num: 3, etiqueta: 'Servicio de alimentos', color: '#059669', descripcion: 'Restos en platos, raciones y política doggy bag' },
+  { clave: 'BUFFET', num: 4, etiqueta: 'Fin de servicio / buffet', color: '#EA580C', descripcion: 'Excedentes de buffet, showcooking y snack bar' },
+  { clave: 'MEDICI', num: 5, etiqueta: 'Medición y control', color: '#7C3AED', descripcion: 'Sistemas de pesaje, registros e indicadores PPDA' },
+  { clave: 'FORMACI', num: 6, etiqueta: 'Formación y sensibilización', color: '#0D9488', descripcion: 'Capacitación del personal y comunicación con clientes' },
+  { clave: 'VALORIZ', num: 7, etiqueta: 'Valorización', color: '#16A34A', descripcion: 'Donación de excedentes y gestión de residuos orgánicos' },
 ];
 const COLORES_RESERVA = ['#0284C7', '#D97706', '#059669', '#EA580C', '#7C3AED', '#0D9488', '#16A34A', '#9333EA'];
 const datosEtapa = (nombre: string, i: number) => {
   const n = nombre.toUpperCase();
   const w = ETAPAS_WIZARD.find((e) => n.includes(e.clave));
-  return w ? { num: w.num, etiqueta: nombre, color: w.color } : { num: i + 1, etiqueta: nombre, color: COLORES_RESERVA[i % COLORES_RESERVA.length] };
+  return w ? { num: w.num, color: w.color, descripcion: w.descripcion } : { num: i + 1, color: COLORES_RESERVA[i % COLORES_RESERVA.length], descripcion: '' };
 };
 
 const activos = (st: AppState): Objective[] => (st.objectives ?? []).filter((o) => o.selected);
@@ -172,7 +172,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
   const dx = st.diagnosisData ?? [];
   const generan = dx.filter((d) => d.genera);
   const etapas = Array.from(new Set(generan.map((d) => limpio(d.etapa))));
-  const filasDx: Array<Array<string | Celda>> = etapas.flatMap((e, i) => { const n = generan.filter((d) => limpio(d.etapa) === e); const crit = n.filter((d) => d.prioridad === '1').length; return [[{ texto: `Etapa ${datosEtapa(e, i).num} · ${e}  —  ${n.length} ${n.length === 1 ? 'punto' : 'puntos'}${crit ? ` · ${crit} de prioridad 1` : ''}`, estilo: 'grupo' as const, span: 3, fondo: datosEtapa(e, i).color, color: '#FFFFFF' }], ...generan.filter((d) => limpio(d.etapa) === e).map((d): Array<string | Celda> => { const rojo = d.prioridad === '1' ? { fondo: COLOR.p1.fondo } : {}; return [{ texto: limpio(d.elemento), estilo: 'negrita', ...rojo }, { texto: limpio(d.causa), ...rojo }, celdaPrioridad(d.prioridad)]; })]; });
+  const filasDx: Array<Array<string | Celda>> = etapas.flatMap((e, i) => { return [[{ texto: `Etapa ${datosEtapa(e, i).num} · ${e}${datosEtapa(e, i).descripcion ? `  —  ${datosEtapa(e, i).descripcion}` : ''}`, estilo: 'grupo' as const, span: 3, fondo: datosEtapa(e, i).color, color: '#FFFFFF' }], ...generan.filter((d) => limpio(d.etapa) === e).map((d): Array<string | Celda> => { const rojo = d.prioridad === '1' ? { fondo: COLOR.p1.fondo } : {}; return [{ texto: limpio(d.elemento), estilo: 'negrita', ...rojo }, { texto: limpio(d.causa), ...rojo }, celdaPrioridad(d.prioridad)]; })]; });
   const sinGenerar = dx.filter((d) => !d.genera);
   const diagnostico: SeccionPpda = { id: '4', titulo: 'Diagnóstico de situación', bloques: [
     { k: 'tabla', cab: ['Elemento', 'Situación observada', 'Prioridad'], anchos: [140, '*', 52], alinear: ['left', 'left', 'center'],

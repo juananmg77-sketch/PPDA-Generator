@@ -111,18 +111,19 @@ function kpis(b: Extract<BloqueDoc, { k: 'kpis' }>): Nodo[] {
   const por = Math.min(4, Math.max(1, b.items.length)); const sep = 6;
   const ancho = (PAGINA.anchoUtil - (por - 1) * sep) / por;
   const filas: typeof b.items[] = []; for (let i = 0; i < b.items.length; i += por) filas.push(b.items.slice(i, i + por));
-  return filas.map((fila) => ({
+  const lineasDe = (t: string) => Math.max(1, Math.ceil(t.length / Math.max(8, Math.floor((ancho - 12) / 4.8))));
+  return filas.map((fila) => { const lineasMax = Math.max(...fila.map((x) => lineasDe(x.titulo))); return ({
     margin: [0, 0, 0, 6], unbreakable: true,
     table: { widths: Array.from({ length: por * 2 - 1 }, (_, i) => (i % 2 ? sep : ancho)), body: [Array.from({ length: por * 2 - 1 }, (_, i) => (i % 2 ? { text: '', border: [false, false, false, false] } : fila[i / 2] ? {
       fillColor: COLOR.fondo, margin: [6, 6, 6, 6],
       stack: [
-        { text: fragmentos(fila[i / 2].titulo.toUpperCase()), fontSize: 6.5, bold: true, color: COLOR.gris, margin: [0, 0, 0, 3] },
-        { text: fragmentos(fila[i / 2].valor), fontSize: TAM.kpi, bold: true, color: COLOR.marino, lineHeight: 1.1 },
-        ...(fila[i / 2].sub ? [{ text: fragmentos(fila[i / 2].sub!), fontSize: 7, color: COLOR.texto, margin: [0, 3, 0, 0] }] : []),
+        { text: fila[i / 2].titulo.toUpperCase() + '\n\u00A0'.repeat(Math.max(0, lineasMax - lineasDe(fila[i / 2].titulo))), fontSize: 6.5, bold: true, color: COLOR.gris, alignment: 'center', margin: [0, 0, 0, 3] },
+        { text: fragmentos(fila[i / 2].valor), fontSize: TAM.kpi, bold: true, color: COLOR.marino, lineHeight: 1.1, alignment: 'center' },
+        ...(fila[i / 2].sub ? [{ text: fragmentos(fila[i / 2].sub!), fontSize: 7, color: COLOR.texto, alignment: 'center', margin: [0, 3, 0, 0] }] : []),
       ],
     } : { text: '' }))] },
     layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 },
-  }));
+  }); });
 }
 
 function ficha(b: Extract<BloqueDoc, { k: 'ficha' }>): Nodo[] {

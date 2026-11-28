@@ -34,7 +34,8 @@ function portada(m: ModeloPpda): Nodo[] {
   return [
     { columns: [
       { image: 'logo', width: 150, alignment: 'left' },
-      m.meta.logoCliente ? { image: 'logoCliente', fit: [140, 70], alignment: 'right', width: 140 } : { text: '', width: 140 },
+      { width: '*', text: '' },
+      m.meta.logoCliente ? { image: 'logoCliente', fit: [150, 70], alignment: 'right', width: 150 } : { text: '', width: 150 },
     ], margin: [0, 10, 0, 0] },
     { text: 'PLAN DE PREVENCIÓN DE LAS PÉRDIDAS', fontSize: 19, bold: true, color: COLOR.marino, margin: [0, 150, 0, 0] },
     { text: 'Y EL DESPERDICIO ALIMENTARIO', fontSize: 15, bold: true, color: COLOR.gris, margin: [0, 4, 0, 8], characterSpacing: 1 },

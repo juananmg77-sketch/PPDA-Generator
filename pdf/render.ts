@@ -51,12 +51,21 @@ function filaTabla(f: Array<Texto | Celda>, n: number, alinear: string[] | undef
   return out;
 }
 
+/** Ningún encabezado se parte por la mitad de una palabra: cada columna de ancho fijo es, como mínimo, la palabra más larga de su cabecera (en mayúsculas). */
+function anchosSeguros(cab: string[], anchos: Array<number | '*' | 'auto'>): Array<number | '*' | 'auto'> {
+  return anchos.map((w, i) => {
+    if (typeof w !== 'number') return w;
+    const palabra = Math.max(...String(cab[i] ?? '').split(/\s+/).map((x) => x.length), 0);
+    return Math.max(w, Math.ceil(palabra * 6.1 + 12));
+  });
+}
+
 export function tabla(b: Extract<BloqueDoc, { k: 'tabla' }>): Nodo[] {
   const n = b.cab.length;
   const cab = b.cab.map((c, i) => ({ text: c.toUpperCase(), bold: true, color: b.cabOscura ? COLOR.blanco : COLOR.gris, fontSize: TAM.cabTabla, alignment: b.alinear?.[i] ?? 'left' }));
   const nodo: Nodo = {
     margin: [0, 2, 0, b.pie ? 2 : 8],
-    table: { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: b.anchos ?? Array(n).fill('*'), body: [cab, ...b.filas.map((f) => filaTabla(f, n, b.alinear))] },
+    table: { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: anchosSeguros(b.cab, b.anchos ?? Array(n).fill('*')), body: [cab, ...b.filas.map((f) => filaTabla(f, n, b.alinear))] },
     layout: lineasTabla(!!b.cabOscura),
   };
   return [nodo, ...(b.pie ? [{ text: fragmentos(b.pie), fontSize: TAM.nota, color: COLOR.gris, margin: [0, 0, 0, 8] }] : [])];

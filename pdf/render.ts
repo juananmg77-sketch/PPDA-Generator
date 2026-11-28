@@ -29,7 +29,10 @@ function celda(c: Texto | Celda, i: number, alinear: string | undefined): Nodo {
   switch (x.estilo) {
     case 'p1': case 'p2': case 'p3': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR[x.estilo].texto };
     case 'nivel': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.texto };
-    case 'grupo': return { ...base, bold: true, color: x.color ?? COLOR.blanco, fillColor: x.fondo ?? COLOR.marca, fontSize: 8.5, characterSpacing: 0.8, margin: [0, 2, 0, 2] };
+    case 'grupo': { // «ETAPA 2 · NOMBRE  —  descripción»: el nombre en negrita y la descripción más pequeña, para que quepa en una línea
+      const [nombre, ...resto] = x.texto.split('  —  ');
+      return { ...base, text: resto.length ? [{ text: nombre, bold: true, fontSize: 8.5, characterSpacing: 0.8 }, { text: `   ${resto.join('  —  ')}`, bold: false, fontSize: 7.5, characterSpacing: 0 }] : nombre, bold: true, color: x.color ?? COLOR.blanco, fillColor: x.fondo ?? COLOR.marca, fontSize: 8.5, characterSpacing: 0.8, margin: [0, 2, 0, 2] };
+    }
     case 'gris': return { ...base, color: x.color ?? COLOR.gris2 };
     case 'negrita': return { ...base, bold: true, color: x.color ?? COLOR.texto2 };
     default: return base;

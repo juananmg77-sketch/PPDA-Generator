@@ -1,6 +1,6 @@
 // Convierte los bloques de contenido (pdf/tipos.ts) en nodos de pdfmake con la imagen corporativa de HS Consulting Group (pdf/theme.ts).
 // Sin cursivas, sin capturas: texto vectorial real. Las filas de tabla no se parten, las cabeceras se repiten en cada página.
-import { COLOR, PAGINA, TAM } from './theme.ts';
+import { COLOR, CORPORATIVO, PAGINA, TAM } from './theme.ts';
 import type { BloqueDoc, Celda, Texto } from './tipos.ts';
 
 type Nodo = Record<string, unknown>;
@@ -89,7 +89,7 @@ function caja(b: Extract<BloqueDoc, { k: 'caja' }>): Nodo[] {
   return [{
     margin: [0, 2, 0, 8],
     table: { widths: ['*'], dontBreakRows: entera, body: [[{ stack: interior }]] },
-    layout: { hLineWidth: () => 0, vLineWidth: (i: number) => (i === 0 ? 3 : 0), vLineColor: () => COLOR.marca2, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 7, paddingBottom: () => 5, fillColor: () => (b.destacada ? COLOR.fondo : COLOR.blanco) },
+    layout: { hLineWidth: () => 0, vLineWidth: (i: number) => (i === 0 ? 3 : 0), vLineColor: () => CORPORATIVO.azul, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 7, paddingBottom: () => 5, fillColor: () => (b.destacada ? COLOR.fondo : COLOR.blanco) },
     ...(entera ? { unbreakable: true } : {}),
   }];
 }
@@ -186,7 +186,7 @@ export function bloques(bs: BloqueDoc[]): Nodo[] {
       case 'h2': case 'h3': return [titulo(b)];
       case 'p': return [{ text: fragmentos(b.texto), margin: [0, 0, 0, TAM.espacioParrafo], alignment: 'left' }];
       case 'nota': return [{ text: fragmentos(b.texto), fontSize: TAM.nota, color: COLOR.gris, margin: [0, 0, 0, TAM.espacioParrafo] }];
-      case 'lista': return [b.numerada ? { ol: b.items.map((t) => ({ text: fragmentos(t), margin: [0, 0, 0, 2] })), margin: [0, 0, 0, 6], markerColor: COLOR.marca } : { ul: b.items.map((t) => ({ text: fragmentos(t), margin: [0, 0, 0, 2] })), margin: [0, 0, 0, 6], markerColor: COLOR.marca }];
+      case 'lista': return [b.numerada ? { ol: b.items.map((t) => ({ text: fragmentos(t), margin: [0, 0, 0, 2] })), margin: [0, 0, 0, 6], markerColor: CORPORATIVO.azul } : { ul: b.items.map((t) => ({ text: fragmentos(t), margin: [0, 0, 0, 2] })), margin: [0, 0, 0, 6], markerColor: CORPORATIVO.azul }];
       case 'tabla': return tabla(b);
       case 'caja': return caja(b);
       case 'kpis': return kpis(b);

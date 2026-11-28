@@ -25,6 +25,9 @@ export const COLOR = {
   p3: { fondo: '#F8FAFC', texto: '#64748B' },
 } as const;
 
+/** Colores de la imagen corporativa de HS Consulting Group (manual de identidad visual). */
+export const CORPORATIVO = { marino: '#00093D', azul: '#0002C9', cian: '#24CBF5' } as const;
+
 export const FUENTE = { familia: 'Montserrat', normal: 'Montserrat-Regular.ttf', negrita: 'Montserrat-SemiBold.ttf' } as const;
 
 /** Tamaños en puntos. */

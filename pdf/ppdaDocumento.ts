@@ -1,6 +1,6 @@
 // Definición del documento PDF del PPDA (pdfmake): portada, control de versiones, índice con páginas reales, secciones y anexos.
 // Encabezado y pie corporativos de HS Consulting Group en todas las páginas salvo la portada. Texto vectorial, sin capturas.
-import { COLOR, FUENTE, MM, PAGINA, TAM } from './theme.ts';
+import { COLOR, CORPORATIVO, FUENTE, MM, PAGINA, TAM } from './theme.ts';
 import { bloques, fragmentos, tabla } from './render.ts';
 import { LEY, TITULO_DOCUMENTO, numeroAnexo } from './ppdaDatos.ts';
 import type { ModeloPpda } from './ppdaDatos.ts';
@@ -10,12 +10,12 @@ type Nodo = Record<string, unknown>;
 
 export interface RecursosPpda { portada: string; logo: string; logoBlanco: string; banda: string; logoCliente?: string }
 
-/** Título de sección: píldora negra con texto blanco en mayúsculas (como en la vista del informe). Entra en el índice. */
+/** Título de sección: píldora azul corporativo con detalle cian en mayúsculas (como en la vista del informe). Entra en el índice. */
 function h1(texto: string, saltar = true, enIndice = true): Nodo[] {
   return [{
     ...(saltar ? { pageBreak: 'before' } : {}), margin: [0, 0, 0, 10], headlineLevel: 1,
-    table: { widths: ['auto'], body: [[{ text: texto.toUpperCase(), fontSize: TAM.h1, bold: true, color: COLOR.blanco, characterSpacing: 1, ...(enIndice ? { tocItem: true } : {}) }]] },
-    layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 9, paddingRight: () => 9, paddingTop: () => 4, paddingBottom: () => 4, fillColor: () => COLOR.marino },
+    table: { widths: [6, 'auto'], body: [[{ text: '', fillColor: CORPORATIVO.cian }, { text: texto.toUpperCase(), fontSize: TAM.h1, bold: true, color: COLOR.blanco, characterSpacing: 1, fillColor: CORPORATIVO.azul, ...(enIndice ? { tocItem: true } : {}) }]] },
+    layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: (i: number) => (i === 0 ? 0 : 9), paddingRight: (i: number) => (i === 0 ? 0 : 9), paddingTop: () => 4, paddingBottom: () => 4 },
   }];
 }
 

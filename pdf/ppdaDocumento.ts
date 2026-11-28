@@ -64,9 +64,9 @@ export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, u
     pageMargins: [margen.lat, margen.sup, margen.lat, margen.inf],
     info: { title: `PPDA – ${m.meta.nombre}`, author: 'HS Consulting Group', subject: `${TITULO_DOCUMENTO} – Ley 1/2025`, creator: 'HS GREEN', keywords: 'PPDA, desperdicio alimentario, Ley 1/2025' },
     defaultStyle: { font: FUENTE.familia, fontSize: TAM.cuerpo, color: COLOR.texto, lineHeight: TAM.interlineado, alignment: 'left' },
-    images: { portada: r.portada, logo: r.logo, logoBlanco: r.logoBlanco, ...(r.logoCliente ? { logoCliente: r.logoCliente } : {}) },
+    images: { portada: r.portada, logo: r.logo, logoBlanco: r.logoBlanco, banda: r.banda, ...(r.logoCliente ? { logoCliente: r.logoCliente } : {}) },
     // La primera página lleva la imagen corporativa con las ondas; el resto, fondo blanco
-    background: (pagina: number) => (pagina === 1 ? { image: 'portada', absolutePosition: { x: 0, y: 0 }, width: ancho, height: alto } : null),
+    background: (pagina: number) => (pagina === 1 ? { image: 'portada', absolutePosition: { x: 0, y: 0 }, width: ancho, height: alto } : [{ image: 'banda', absolutePosition: { x: 0, y: 0 }, width: ancho, height: 3 * MM }, { image: 'banda', absolutePosition: { x: 0, y: alto - 8 * MM }, width: ancho, height: 8 * MM }]),
     header: (pagina: number) => (pagina === 1 ? null : [
       { margin: [margen.lat, 8 * MM, margen.lat, 0], columns: [
         { image: 'logo', height: 11 * MM, width: 11 * MM * (700 / 244), alignment: 'left' },
@@ -75,14 +75,14 @@ export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, u
       ] },
       { canvas: [{ type: 'line', x1: margen.lat, y1: 0, x2: ancho - margen.lat, y2: 0, lineWidth: 1.5, lineColor: COLOR.marino }], absolutePosition: { x: 0, y: 21.5 * MM } },
     ]),
+    // El pie va en el flujo normal (pdfmake no pinta texto con absolutePosition en el pie): la banda de color se dibuja en el fondo
     footer: (pagina: number, total: number) => (pagina === 1 ? null : [
-      { margin: [margen.lat, 6 * MM, margen.lat, 0], stack: [
-        { canvas: [{ type: 'line', x1: 0, y1: 0, x2: ancho - 2 * margen.lat, y2: 0, lineWidth: 0.5, lineColor: COLOR.borde }], margin: [0, 0, 0, 4] },
-        { columns: [
-          { width: '*', text: m.meta.version === '—' ? `${m.meta.codigo} · ${m.meta.estado}` : `${m.meta.codigo} · Versión ${m.meta.version} · ${m.meta.estado}`, fontSize: 7, color: COLOR.gris2, alignment: 'left' },
-          { width: 'auto', text: `Página ${pagina} de ${total}`, fontSize: 7, color: COLOR.gris2, alignment: 'right' },
+      { margin: [0, 28 * MM - 15 * MM - 3, 0, 0], stack: [
+        { text: `Documento conforme a la ${LEY}.`, fontSize: TAM.pie, color: COLOR.gris, alignment: 'center' },
+        { margin: [margen.lat, 17, margen.lat, 0], columns: [
+          { width: '*', text: m.meta.version === '—' ? `${m.meta.codigo} · ${m.meta.estado}` : `${m.meta.codigo} · Versión ${m.meta.version} · ${m.meta.estado}`, fontSize: 7.5, color: COLOR.blanco, alignment: 'left' },
+          { width: 'auto', text: `Página ${pagina} de ${total}`, fontSize: 7.5, bold: true, color: COLOR.blanco, alignment: 'right' },
         ] },
-        { text: `Documento conforme a la ${LEY}.`, fontSize: TAM.pie, color: COLOR.gris2, alignment: 'center', margin: [0, 3, 0, 0] },
       ] },
     ]),
     // Un subtítulo nunca queda solo al pie de página: si no le sigue nada en la misma página, pasa a la siguiente

@@ -176,7 +176,7 @@ export function bloques(bs: BloqueDoc[]): Nodo[] {
     // Un subtítulo seguido de una tabla corta va junto con ella: nunca queda solo al pie de la página
     if ((b.k === 'h2' || b.k === 'h3') && sig?.k === 'tabla' && sig.filas.length <= 10) return [{ unbreakable: true, stack: [titulo(b), ...tabla(sig)] }];
     // Una banda de bloque va junto con lo que le sigue (caja o tabla corta): nunca queda sola al pie de la página
-    const unePrev = (k: BloqueDoc | undefined) => !!k && (k.k === 'caja' || (k.k === 'tabla' && k.filas.length <= 10));
+    const unePrev = (k: BloqueDoc | undefined) => !!k && (k.k === 'caja' || k.k === 'objetivo' || (k.k === 'tabla' && k.filas.length <= 10));
     if (b.k === 'banda' && unePrev(sig)) return [{ unbreakable: true, stack: [...banda(b), ...bloques([sig])] }];
     if (b.k === 'caja' && sig?.k === 'tabla' && sig.filas.length <= 10 && i > 0 && bs[i - 1].k !== 'banda') return [{ unbreakable: true, stack: [...caja(b), ...tabla(sig)] }];
     if (i > 0 && ((bs[i - 1].k === 'banda' && unePrev(b)) || (b.k === 'tabla' && bs[i - 1].k === 'caja' && b.filas.length <= 10 && i > 1 && bs[i - 2].k !== 'banda'))) return [];

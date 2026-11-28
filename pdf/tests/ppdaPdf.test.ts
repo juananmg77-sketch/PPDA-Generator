@@ -16,7 +16,7 @@ test('plan completo: PDF de menos de 1 MB, texto real, índice con páginas y se
   assert.ok(p.slice(1).every((t) => /Página \d+ de \d+/.test(t)), 'todas las páginas salvo la portada llevan pie');
   const ids = [...todo.matchAll(/^(\d)\. [A-ZÁÉÍÓÚÑ]/gm)].map((m) => Number(m[1]));
   for (let n = 1; n <= 8; n++) assert.ok(todo.includes(`${n}. `), `falta la sección ${n}`);
-  assert.ok(ids.length >= 8); assert.match(todo, /RESUMEN EJECUTIVO/);
+  assert.ok(ids.length >= 8);
   assert.match(todo, /ÍNDICE/); assert.match(todo, /ANEXO I · /);
   assert.ok(!/undefined|NaN|\[object|\(\)|, ,/.test(todo), 'no debe haber valores sin resolver');
 });
@@ -33,14 +33,14 @@ test('plan vacío (sin equipo, sin firmas ni logo): se ve bien y dice «Pendient
   const todo = (await paginas(buf)).join('\n');
   assert.match(todo, /Pendiente de designar/);
   assert.ok(!/undefined|NaN|\[object|\(\)|, ,/.test(todo));
-  assert.match(todo, /RESUMEN EJECUTIVO/); assert.match(todo, /8\. DOCUMENTACIÓN ANEXA/);
+  assert.match(todo, /1\. JERARQUÍA DE PRIORIDADES/); assert.match(todo, /8\. DOCUMENTACIÓN ANEXA/); assert.ok(!/RESUMEN EJECUTIVO/.test(todo));
 });
 
 test('fichas: cero o vacío se muestran como «—», sin tabuladores, y la dirección no deja comas ni paréntesis vacíos', () => {
   const m = construirModeloPpda(planVacio());
-  const ficha = JSON.stringify(m.secciones[2].bloques[0]);
+  const ficha = JSON.stringify(m.secciones[1].bloques[0]);
   assert.ok(!/\t/.test(ficha)); assert.match(ficha, /"—"/);
-  const completo = JSON.stringify(construirModeloPpda(planCompleto()).secciones[2]);
+  const completo = JSON.stringify(construirModeloPpda(planCompleto()).secciones[1]);
   assert.ok(!completo.includes('\\t')); assert.match(completo, /Carrer de l'Astoria, 1, 07400 Port d'Alcúdia \(Illes Balears\)/);
 });
 
@@ -61,4 +61,14 @@ test('plan corporativo: sociedad, centros y zonas por centro, KPIs por hotel; el
   const todo = (await paginas(buf)).join('\n');
   assert.match(todo, /Grupo Demo Hoteles, S\.L\./); assert.match(todo, /Hotel Uno/); assert.match(todo, /Hotel Dos/); assert.match(todo, /Pendiente de designar/); // un centro sin equipo
   assert.ok(!/undefined|NaN|\[object|\(\)|, ,/.test(todo));
+});
+
+test('objetivos estándar (OE1–OE14): se agrupan por etapa con su banda; los demás van seguidos', () => {
+  const p = planCompleto();
+  const std = { ...p, objectives: p.objectives.filter((o) => o.selected).slice(0, 14).map((o, i) => ({ ...o, codigo: `OE${i + 1}` })) };
+  const sec = construirModeloPpda(std).secciones.find((x) => x.id === '5')!;
+  const bandas = sec.bloques.filter((b) => b.k === 'banda').map((b) => (b as { titulo: string }).titulo);
+  assert.deepEqual(bandas, ['Etapa 1 · Compras y almacenamiento', 'Etapa 2 · Preparación y producción', 'Etapa 3 · Servicio de alimentos', 'Etapa 5 · Medición y control', 'Etapa 6 · Formación y sensibilización', 'Etapa 7 · Valorización']);
+  const libre = construirModeloPpda(p).secciones.find((x) => x.id === '5')!;
+  assert.ok(!libre.bloques.some((b) => b.k === 'banda'));
 });

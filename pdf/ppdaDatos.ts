@@ -58,6 +58,7 @@ const ETAPAS_WIZARD: Array<{ clave: string; num: number; etiqueta: string; color
   { clave: 'FORMACI', num: 6, etiqueta: 'Formación y sensibilización', color: '#0D9488', descripcion: 'Capacitación del personal y comunicación con clientes' },
   { clave: 'VALORIZ', num: 7, etiqueta: 'Valorización', color: '#16A34A', descripcion: 'Donación de excedentes y gestión de residuos orgánicos' },
 ];
+const TINTE: Record<string, string> = {'#9333EA': '#FAF5FF', '#0284C7': '#F0F9FF', '#D97706': '#FFFBEB', '#059669': '#ECFDF5', '#EA580C': '#FFF7ED', '#7C3AED': '#F5F3FF', '#0D9488': '#F0FDFA', '#16A34A': '#F0FDF4'};
 const COLORES_RESERVA = ['#0284C7', '#D97706', '#059669', '#EA580C', '#7C3AED', '#0D9488', '#16A34A', '#9333EA'];
 const datosEtapa = (nombre: string, i: number) => {
   const n = nombre.toUpperCase();
@@ -92,6 +93,34 @@ const aniosDelPlan = (st: AppState): number[] => {
   return Array.from(new Set([...lista, ...conDatos, st.currentTrackingYear].filter((x) => Number.isFinite(x) && x > 2000))).sort();
 };
 
+/** Un objetivo como bloque del documento. */
+const bloqueObjetivo = (o: Objective): BloqueDoc => ({ k: 'objetivo', codigo: limpio(o.codigo), descripcion: limpio(o.descripcion), meta: limpio(o.meta), plazo: plazo(o.plazo), responsable: limpio(o.responsable), acciones: (o.actions ?? []).map((a) => [limpio(a.codigo), limpio(a.descripcion), limpio(a.responsable), plazo(a.plazo, '—')]) });
+
+// Fases del plan a las que pertenecen los objetivos estándar (OE1–OE14), con los colores y nombres de las etapas del asistente
+const FASES_OBJETIVOS: Array<{ desde: number; hasta: number; num: number; nombre: string; descripcion: string; color: string }> = [
+  { desde: 1, hasta: 3, num: 1, nombre: 'Compras y almacenamiento', descripcion: 'Gestión de entradas, stock y caducidades', color: '#0284C7' },
+  { desde: 4, hasta: 5, num: 2, nombre: 'Preparación y producción', descripcion: 'Mermas en cocina, mise en place y aprovechamiento de subproductos', color: '#D97706' },
+  { desde: 6, hasta: 9, num: 3, nombre: 'Servicio de alimentos', descripcion: 'Restos en platos, raciones y política doggy bag', color: '#059669' },
+  { desde: 10, hasta: 11, num: 5, nombre: 'Medición y control', descripcion: 'Sistemas de pesaje, registros e indicadores PPDA', color: '#7C3AED' },
+  { desde: 12, hasta: 12, num: 6, nombre: 'Formación y sensibilización', descripcion: 'Capacitación del personal y comunicación con clientes', color: '#0D9488' },
+  { desde: 13, hasta: 14, num: 7, nombre: 'Valorización', descripcion: 'Donación de excedentes y gestión de residuos orgánicos', color: '#16A34A' },
+];
+
+/** Agrupa los objetivos por fase del plan (como en el asistente). Si ninguno es un objetivo estándar, se muestran seguidos y sin grupos. */
+function agruparObjetivos(objs: Objective[]): BloqueDoc[] {
+  const fase = (o: Objective) => { const n = Number(/^OE(\d+)$/i.exec(limpio(o.codigo))?.[1]); return FASES_OBJETIVOS.find((f) => n >= f.desde && n <= f.hasta); };
+  if (!objs.some(fase)) return objs.map(bloqueObjetivo);
+  const salida: BloqueDoc[] = [];
+  for (const f of FASES_OBJETIVOS) {
+    const del = objs.filter((o) => fase(o) === f);
+    if (!del.length) continue;
+    salida.push({ k: 'banda', titulo: `Etapa ${f.num} · ${f.nombre}`, subtitulo: f.descripcion, fondo: TINTE[f.color], color: f.color }, ...del.map(bloqueObjetivo));
+  }
+  const otros = objs.filter((o) => !fase(o));
+  if (otros.length) salida.push({ k: 'banda', titulo: 'Otros objetivos', fondo: COLOR.fondo, color: COLOR.gris }, ...otros.map(bloqueObjetivo));
+  return salida;
+}
+
 export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): ModeloPpda {
   const corp = st.scope === 'corporate';
   const fechaDoc = op.fecha ?? new Date();
@@ -120,18 +149,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
     { k: 'caja', titulo: 'Confidencialidad', destacada: true, bloques: [{ k: 'p', texto: 'Este documento es propiedad de HS CONSULTING GROUP y contiene información confidencial destinada exclusivamente al cliente identificado en la portada. Queda prohibida su reproducción, distribución o comunicación pública sin autorización expresa y por escrito de HS CONSULTING GROUP.' }] },
   ];
 
-  // ── 1. Resumen ejecutivo
   const kpisBase = (corp && st.measurementConfig?.kpisPorHotel && Object.values(st.measurementConfig.kpisPorHotel)[0]) || st.measurementConfig?.kpis || [];
-  const kpisSel = kpisBase.filter((k) => k.selected).slice(0, 3);
-  const meta4 = [...kpisSel.map((k) => ({ titulo: limpio(k.nombre), valor: limpio(k.lineaBase), sub: 'Línea base' })), { titulo: 'Objetivo general de reducción', valor: st.objetivoGeneralReduccion ? `${numeroOGuion(st.objetivoGeneralReduccion)} %` : '—', sub: `Periodo ${periodo}` }];
-  const resumen: SeccionPpda = { id: '', titulo: 'Resumen ejecutivo', bloques: [
-    { k: 'kpis', items: meta4 },
-    { k: 'ficha', filas: [['Periodo del plan', `${periodo} (línea base: ${limpio(st.baselineYear)})`], ['Alcance', corp ? `Corporativo (${(st.hotels ?? []).length} centros)` : nombre], ['Objetivos activos', String(objs.length || '—')], ['Acciones del plan', String(acciones || '—')]] },
-    { k: 'h2', texto: 'Objetivos principales' },
-    objs.length
-      ? { k: 'tabla', cab: ['Código', 'Objetivo', 'Meta'], anchos: [44, '*', 130], filas: objs.slice(0, 5).map((o) => [{ texto: limpio(o.codigo), estilo: 'negrita' }, limpio(o.descripcion), limpio(o.meta)]) }
-      : { k: 'p', texto: 'Todavía no se han seleccionado objetivos.' },
-  ] };
 
   // ── 2. Identificación y alcance
   const hotelFicha = (h: HotelData): BloqueDoc => ({ k: 'ficha', filas: [['Razón social', limpio(h.razonSocial)], ['Nombre comercial', limpio(h.nombreComercial)], ['CIF', limpio(h.cif)], ['Dirección', direccionCompuesta(h)], ['Categoría', limpio(h.categoria)], ['Habitaciones', numeroOGuion(h.numHabitaciones)], ['Empleados', numeroOGuion(h.numEmpleados)], ['Periodo y año base', `${periodo} (línea base: ${limpio(st.baselineYear)})`], ['Responsable del plan', responsablePlan], ['Capacidad máxima (pax)', numeroOGuion(h.capacidadMax)]] });
@@ -183,7 +201,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
 
   // ── 6. Objetivos y plan de acción
   const objetivosSec: SeccionPpda = { id: '5', titulo: 'Plan de acción (objetivos SMART)', bloques: objs.length ? [
-    ...objs.map((o): BloqueDoc => ({ k: 'objetivo', codigo: limpio(o.codigo), descripcion: limpio(o.descripcion), meta: limpio(o.meta), plazo: plazo(o.plazo), responsable: limpio(o.responsable), acciones: (o.actions ?? []).map((a) => [limpio(a.codigo), limpio(a.descripcion), limpio(a.responsable), plazo(a.plazo, '—')]) })),
+    ...agruparObjetivos(objs),
   ] : [{ k: 'p', texto: 'Todavía no se han seleccionado objetivos.' }] };
 
   // ── 7. Medición y control
@@ -244,5 +262,5 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
     ...(st.hotelData?.hasDonationProtocol ? [{ k: 'nota' as const, texto: 'El establecimiento dispone además de su propio protocolo de donación, que se conserva como documento independiente y no se reproduce en este plan.' }] : []),
   ] };
 
-  return { meta, control, secciones: [resumen, jerarquia, ident, equipo, diagnostico, objetivosSec, medicion, seguimiento, anexa], anexos };
+  return { meta, control, secciones: [jerarquia, ident, equipo, diagnostico, objetivosSec, medicion, seguimiento, anexa], anexos };
 }

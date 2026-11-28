@@ -2,6 +2,7 @@
 // No modifica el estado ni la base de datos. La maquetación (portada, cabeceras, índice) está en ppdaDocumento.ts.
 import type { AppState, Area, HotelData, Objective, TeamMember } from '../types';
 import type { AnexoDoc, BloqueDoc, Celda, ContextoAnexo } from './tipos.ts';
+import { COLOR } from './theme.ts';
 import { direccionCompuesta, fechaEs, limpio, mayusInicial, numeroOGuion, unir, vacioSiNada } from './texto.ts';
 import { anexoFormacion } from './anexos/formacion.ts';
 import { anexoBuffet } from './anexos/buffet.ts';
@@ -34,7 +35,7 @@ export const numeroAnexo = (i: number) => ROMANOS[i] ?? String(i + 1);
 const si = (b: unknown) => (b ? 'Sí' : 'No');
 const iniciales = (nombre: string) => (nombre.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ]/g, ' ').split(/\s+/).filter((p) => p.length > 1 || /\d/.test(p)).map((p) => p[0]).join('').toUpperCase().slice(0, 5) || 'HOT');
 const plazo = (p: unknown, vacio = 'Continuo') => (String(p ?? '').trim() ? fechaEs(p) : vacio);
-const celdaPrioridad = (p: string): Celda => (p === '1' || p === '2' || p === '3' ? { texto: p, estilo: `p${p}` as 'p1' | 'p2' | 'p3' } : { texto: '—', estilo: 'gris', alinear: 'center' });
+const celdaPrioridad = (p: string): Celda => (p === '1' || p === '2' || p === '3' ? { texto: p, estilo: `p${p}` as 'p1' | 'p2' | 'p3', ...(p === '1' ? { fondo: COLOR.p1.fondo } : {}) } : { texto: '—', estilo: 'gris', alinear: 'center' });
 
 export function nombreArchivoPpda(state: AppState, fecha = new Date()): string {
   const nombre = (state.scope === 'corporate' ? state.society.razonSocial : state.hotelData.nombreComercial) || 'Plan';
@@ -103,7 +104,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
   const kpisBase = (corp && st.measurementConfig?.kpisPorHotel && Object.values(st.measurementConfig.kpisPorHotel)[0]) || st.measurementConfig?.kpis || [];
   const kpisSel = kpisBase.filter((k) => k.selected).slice(0, 3);
   const meta4 = [...kpisSel.map((k) => ({ titulo: limpio(k.nombre), valor: limpio(k.lineaBase), sub: 'Línea base' })), { titulo: 'Objetivo general de reducción', valor: st.objetivoGeneralReduccion ? `${numeroOGuion(st.objetivoGeneralReduccion)} %` : '—', sub: `Periodo ${periodo}` }];
-  const resumen: SeccionPpda = { id: '1', titulo: 'Resumen ejecutivo', bloques: [
+  const resumen: SeccionPpda = { id: '', titulo: 'Resumen ejecutivo', bloques: [
     { k: 'kpis', items: meta4 },
     { k: 'ficha', filas: [['Periodo del plan', `${periodo} (línea base: ${limpio(st.baselineYear)})`], ['Alcance', corp ? `Corporativo (${(st.hotels ?? []).length} centros)` : nombre], ['Objetivos activos', String(objs.length || '—')], ['Acciones del plan', String(acciones || '—')]] },
     { k: 'h2', texto: 'Objetivos principales' },
@@ -114,7 +115,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
 
   // ── 2. Identificación y alcance
   const hotelFicha = (h: HotelData): BloqueDoc => ({ k: 'ficha', filas: [['Razón social', limpio(h.razonSocial)], ['Nombre comercial', limpio(h.nombreComercial)], ['CIF', limpio(h.cif)], ['Dirección', direccionCompuesta(h)], ['Categoría', limpio(h.categoria)], ['Habitaciones', numeroOGuion(h.numHabitaciones)], ['Empleados', numeroOGuion(h.numEmpleados)], ['Periodo y año base', `${periodo} (línea base: ${limpio(st.baselineYear)})`], ['Responsable del plan', responsablePlan], ['Capacidad máxima (pax)', numeroOGuion(h.capacidadMax)]] });
-  const ident: SeccionPpda = { id: '2', titulo: corp ? 'Identificación de la sociedad y alcance' : 'Identificación del establecimiento y alcance', bloques: corp ? [
+  const ident: SeccionPpda = { id: '2', titulo: corp ? 'Identificación de la sociedad y alcance' : 'Identificación del establecimiento', bloques: corp ? [
     { k: 'ficha', filas: [['Razón social (sociedad matriz)', limpio(st.society.razonSocial)], ['CIF', limpio(st.society.cif)], ['Dirección fiscal', direccionCompuesta(st.society)], ['Alcance', `Corporativo (${(st.hotels ?? []).length} centros)`], ['Periodo y año base', `${periodo} (línea base: ${limpio(st.baselineYear)})`], ['Responsable del plan', responsablePlan]] },
     { k: 'h2', texto: 'Centros asociados al plan' },
     { k: 'tabla', cab: ['Nombre comercial', 'Ubicación', 'Habitaciones', 'Capacidad (pax)', 'Empleados'], anchos: ['*', 120, 56, 62, 54], alinear: ['left', 'left', 'center', 'center', 'center'], filas: (st.hotels ?? []).map((h) => [limpio(h.nombreComercial), unir([h.municipio, h.provincia ? `(${vacioSiNada(h.provincia)})` : ''], ' '), numeroOGuion(h.numHabitaciones), numeroOGuion(h.capacidadMax), numeroOGuion(h.numEmpleados)]) },
@@ -129,7 +130,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
   const equipos: BloqueDoc[] = corp && (st.hotels ?? []).some((h) => (h.team ?? []).length)
     ? (st.hotels ?? []).flatMap((h): BloqueDoc[] => [{ k: 'h2', texto: limpio(h.nombreComercial) }, tablaEquipo(h.team ?? [])])
     : [tablaEquipo(st.team ?? [])];
-  const equipo: SeccionPpda = { id: '3', titulo: 'Equipo responsable y compromiso de la Dirección', bloques: [
+  const equipo: SeccionPpda = { id: '3', titulo: 'Equipo responsable', bloques: [
     ...equipos,
     { k: 'caja', titulo: 'Compromiso de la Dirección', destacada: true, bloques: [{ k: 'p', texto: `La Dirección de **${nombre}** y todo el equipo responsable manifiestan su firme compromiso con la implementación y seguimiento de este Plan de Prevención. Se garantiza la asignación de los recursos necesarios para alcanzar los objetivos y metas de reducción definidos, integrando la cultura de "Desperdicio Cero" en la operativa diaria y promoviendo la mejora continua del sistema.` }] },
     { k: 'firmas', izquierda: { titulo: 'Por la Dirección del establecimiento', nombre: limpio(directivo?.nombre), cargo: limpio(directivo?.cargo || 'Dirección'), firma: vacioSiNada(st.directorSignature) || undefined }, derecha: { titulo: 'Por HS Consulting Group', nombre: limpio(st.consultor), cargo: 'Consultor', firma: vacioSiNada(st.consultantSignature) || undefined } },
@@ -137,18 +138,23 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
 
   // ── 4. Jerarquía de prioridades
   const NIVELES: Array<[string, string, string]> = [['1', 'Prevención', 'Evitar generación de excedentes: planificación, compras ajustadas, formación.'], ['2', 'Donación', 'Redistribución para consumo humano: Banco de Alimentos, ONG, Too Good To Go.'], ['3', 'Alimentación animal', 'Destino a fabricación de piensos (marco regulatorio Orden APM 189/2018).'], ['4', 'Subproductos', 'Empleo en otra industria como materia prima (ej. compostaje industrial).'], ['5', 'Valorización', 'Compostaje in-situ, biogás, valorización energética.'], ['6', 'Eliminación', 'Vertedero (última opción, solo cuando no sea posible otra).']];
-  const jerarquia: SeccionPpda = { id: '4', titulo: 'Jerarquía de prioridades (Art. 5 Ley 1/2025)', bloques: [
+  const jerarquia: SeccionPpda = { id: '1', titulo: 'Jerarquía de prioridades', bloques: [
     { k: 'p', texto: 'Conforme al artículo 5 de la Ley 1/2025, todas las actuaciones se rigen por la siguiente jerarquía de prioridades, que debe aplicarse en el orden indicado:' },
-    { k: 'tabla', cab: ['Nivel', 'Prioridad', 'Descripción'], anchos: [40, 110, '*'], alinear: ['center', 'left', 'left'], filas: NIVELES.map(([n, p, d]) => [{ texto: n, estilo: 'nivel' }, { texto: p.toUpperCase(), estilo: 'negrita' }, d]) },
+    { k: 'tabla', cab: ['Nvl', 'Prioridad', 'Descripción'], cabOscura: true, anchos: [40, 110, '*'], alinear: ['center', 'left', 'left'],
+      filas: NIVELES.map(([n, p, d], i): Celda[] => {
+        const fondo = i === 0 ? COLOR.verdeFila : i % 2 === 1 ? COLOR.blanco : COLOR.fondo;
+        const verde = i < 2; const ultimo = i === 5;
+        return [{ texto: n, estilo: 'nivel', fondo, color: ultimo ? COLOR.gris2 : COLOR.texto }, { texto: p.toUpperCase(), estilo: 'negrita', fondo, color: verde ? COLOR.verdeTexto : ultimo ? COLOR.gris2 : COLOR.texto }, { texto: d, fondo, color: ultimo ? COLOR.gris2 : COLOR.texto }];
+      }) },
   ] };
 
   // ── 5. Diagnóstico
   const dx = st.diagnosisData ?? [];
   const generan = dx.filter((d) => d.genera);
   const etapas = Array.from(new Set(generan.map((d) => limpio(d.etapa))));
-  const filasDx: Array<Array<string | Celda>> = etapas.flatMap((e) => [[{ texto: e, estilo: 'grupo' as const, span: 3 }], ...generan.filter((d) => limpio(d.etapa) === e).map((d): Array<string | Celda> => [limpio(d.elemento), limpio(d.causa), celdaPrioridad(d.prioridad)])]);
+  const filasDx: Array<Array<string | Celda>> = etapas.flatMap((e) => [[{ texto: e, estilo: 'grupo' as const, span: 3 }], ...generan.filter((d) => limpio(d.etapa) === e).map((d): Array<string | Celda> => { const rojo = d.prioridad === '1' ? { fondo: COLOR.p1.fondo } : {}; return [{ texto: limpio(d.elemento), estilo: 'negrita', ...rojo }, { texto: limpio(d.causa), ...rojo }, celdaPrioridad(d.prioridad)]; })]);
   const sinGenerar = dx.filter((d) => !d.genera);
-  const diagnostico: SeccionPpda = { id: '5', titulo: 'Diagnóstico de situación', bloques: [
+  const diagnostico: SeccionPpda = { id: '4', titulo: 'Diagnóstico de situación', bloques: [
     { k: 'tabla', cab: ['Elemento', 'Situación observada', 'Prioridad'], anchos: [140, '*', 52], alinear: ['left', 'left', 'center'],
       filas: filasDx.length ? filasDx : [[{ texto: 'No se han registrado puntos de generación significativos.', estilo: 'gris', span: 3 }]],
       pie: 'Prioridad: 1 = crítica · 2 = media · 3 = baja.' },
@@ -156,9 +162,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
   ] };
 
   // ── 6. Objetivos y plan de acción
-  const objetivosSec: SeccionPpda = { id: '6', titulo: 'Objetivos y plan de acción', bloques: objs.length ? [
-    { k: 'tabla', cab: ['Código', 'Objetivo', 'Indicador', 'Línea base', 'Meta', 'Plazo', 'Responsable'], anchos: [36, '*', 70, 46, 52, 48, 58], filas: objs.map((o) => [{ texto: limpio(o.codigo), estilo: 'negrita' }, limpio(o.descripcion), limpio(o.indicador), limpio(o.lineaBase), limpio(o.meta), plazo(o.plazo), limpio(o.responsable)]) },
-    { k: 'h2', texto: 'Detalle de los objetivos y sus acciones' },
+  const objetivosSec: SeccionPpda = { id: '5', titulo: 'Plan de acción (objetivos SMART)', bloques: objs.length ? [
     ...objs.map((o): BloqueDoc => ({ k: 'objetivo', codigo: limpio(o.codigo), descripcion: limpio(o.descripcion), meta: limpio(o.meta), plazo: plazo(o.plazo), responsable: limpio(o.responsable), acciones: (o.actions ?? []).map((a) => [limpio(a.codigo), limpio(a.descripcion), limpio(a.responsable), plazo(a.plazo, '—')]) })),
   ] : [{ k: 'p', texto: 'Todavía no se han seleccionado objetivos.' }] };
 
@@ -168,7 +172,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
   const met = mc?.metodologia;
   const pesaje = puntosPesaje(st);
   const kpiTabla = (ks: typeof kpisBase): BloqueDoc => ({ k: 'tabla', cab: ['Indicador', 'Línea base', 'Frecuencia', 'Responsable'], anchos: ['*', 90, 70, 90], filas: ks.filter((k) => k.selected).length ? ks.filter((k) => k.selected).map((k) => [limpio(k.nombre), limpio(k.lineaBase), limpio(k.frecuencia), limpio(k.responsable)]) : [[{ texto: 'Sin indicadores seleccionados.', estilo: 'gris', span: 4 }]] });
-  const medicion: SeccionPpda = { id: '7', titulo: 'Sistema de medición y control', bloques: [
+  const medicion: SeccionPpda = { id: '6', titulo: 'Sistema de medición y control', bloques: [
     ...(met ? [{ k: 'h2' as const, texto: 'Metodología de medición' }, { k: 'ficha' as const, filas: ([['Sistema', TIPOS_MED[met.tipo] ?? limpio(met.tipo)], ['Sistema concreto', unir([met.sistemaIANombre || met.sistemaIA])], ['Cobertura', limpio(met.coberturaIA)], ['Responsable', limpio(met.responsable)]] as Array<[string, string]>) }] : []),
     { k: 'h2', texto: 'Indicadores clave (KPI)' },
     ...(corp && mc?.kpisPorHotel && Object.keys(mc.kpisPorHotel).length ? Object.entries(mc.kpisPorHotel).flatMap(([h, ks]): BloqueDoc[] => [{ k: 'h3', texto: limpio(h) }, kpiTabla(ks)]) : [kpiTabla(mc?.kpis ?? [])]),
@@ -201,7 +205,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
       filas: con.map((ac) => { const x = tr.actions[ac.id]; return [`**${limpio(ac.codigo)}** ${limpio(ac.descripcion)}`, ETIQ[x.status ?? 'open'] ?? 'En curso', ...T.map((q) => (x[q]?.cumple ? '✓' : '—')), limpio(x.notes)]; }),
       pie: tr.globalNotes ? `Notas generales: ${limpio(tr.globalNotes)}` : undefined }];
   }));
-  const seguimiento: SeccionPpda = { id: '8', titulo: 'Seguimiento y revisión del plan', bloques: [
+  const seguimiento: SeccionPpda = { id: '7', titulo: 'Seguimiento operativo y revisión del plan', bloques: [
     { k: 'p', texto: 'El plan se revisa de forma continua para comprobar que las medidas se ejecutan y que los objetivos de reducción se alcanzan:' },
     { k: 'lista', items: ['**Seguimiento trimestral** de los objetivos y de las acciones, con su evidencia (registros de pesaje, actas, formación impartida).', '**Revisión anual** del plan por la Dirección y el equipo responsable, con el informe de resultados del año.', '**Actualización del plan** cuando se produzcan cambios relevantes en la actividad, en los servicios, en las instalaciones o en la normativa.'] },
     { k: 'h2', texto: 'Seguimiento por años' },
@@ -214,11 +218,11 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
   const anexos: AnexoDoc[] = [anexoFormacion(ctx), anexoBuffet(ctx), anexoDecision(ctx), anexoDonacion(ctx)];
 
   // ── 9. Documentación anexa
-  const anexa: SeccionPpda = { id: '9', titulo: 'Documentación anexa', bloques: [
+  const anexa: SeccionPpda = { id: '8', titulo: 'Documentación anexa', bloques: [
     { k: 'p', texto: 'Se adjunta la siguiente documentación como parte integral de este Plan:' },
     { k: 'tabla', cab: ['Anexo', 'Título', 'Código'], anchos: [56, '*', 100], filas: anexos.map((a, i) => [{ texto: `Anexo ${numeroAnexo(i)}`, estilo: 'negrita' }, limpio(a.titulo), limpio(a.codigo)]) },
     ...(st.hotelData?.hasDonationProtocol ? [{ k: 'nota' as const, texto: 'El establecimiento dispone además de su propio protocolo de donación, que se conserva como documento independiente y no se reproduce en este plan.' }] : []),
   ] };
 
-  return { meta, control, secciones: [resumen, ident, equipo, jerarquia, diagnostico, objetivosSec, medicion, seguimiento, anexa], anexos };
+  return { meta, control, secciones: [resumen, jerarquia, ident, equipo, diagnostico, objetivosSec, medicion, seguimiento, anexa], anexos };
 }

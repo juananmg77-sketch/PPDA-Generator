@@ -14,6 +14,9 @@ export interface Celda {
   /** Columnas que ocupa (las filas de grupo ocupan todas). */
   span?: number;
   alinear?: Alineacion;
+  /** Colores propios de la celda (por ejemplo, una fila de prioridad 1 con fondo rojo claro). */
+  fondo?: string;
+  color?: string;
 }
 
 export type BloqueDoc =
@@ -24,7 +27,7 @@ export type BloqueDoc =
   | { k: 'p'; texto: Texto }
   | { k: 'lista'; items: Texto[]; numerada?: boolean }
   /** Tabla con cabecera azul marino que se repite en cada página; las filas no se parten. */
-  | { k: 'tabla'; cab: Texto[]; filas: Array<Array<Texto | Celda>>; anchos?: Array<number | '*' | 'auto'>; alinear?: Alineacion[]; pie?: Texto }
+  | { k: 'tabla'; cab: Texto[]; filas: Array<Array<Texto | Celda>>; anchos?: Array<number | '*' | 'auto'>; alinear?: Alineacion[]; pie?: Texto; /** Cabecera oscura (azul marino) en lugar de la gris clara. */ cabOscura?: boolean }
   /** Tarjetas de cifras clave (resumen ejecutivo). */
   | { k: 'kpis'; items: Array<{ titulo: Texto; valor: Texto; sub?: Texto }> }
   /** Ficha de datos en dos columnas (etiqueta arriba, valor debajo). */

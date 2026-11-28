@@ -4,17 +4,25 @@
 export const MM = 72 / 25.4; // puntos por milímetro
 
 export const COLOR = {
-  marino: '#00093D',   // títulos, cabeceras de tabla, texto destacado
-  marca: '#0002C9',    // acentos, numeración, líneas
-  cian: '#24CBF5',     // líneas finas, detalles
-  texto: '#333333',
-  gris: '#9D9D9C',     // bordes y texto secundario
-  fondo: '#F2F2F2',    // filas alternas y fondos de caja
+  // Paleta del formato del plan (gris-azulado «slate» y verde de marca), la misma de la pantalla del informe
+  marino: '#0F172A',   // títulos, píldoras de sección y cabeceras oscuras (slate-900)
+  marca: '#00923A',    // verde de marca (brand-600): códigos de objetivo y de acción, acentos
+  marca2: '#00BF46',   // verde claro (brand-500): borde izquierdo de las cajas destacadas
+  cian: '#E2E8F0',     // líneas finas de separación (slate-200)
+  texto: '#334155',    // texto (slate-700)
+  texto2: '#1E293B',   // texto destacado (slate-800)
+  gris: '#64748B',     // texto secundario (slate-500)
+  gris2: '#94A3B8',    // notas y pies (slate-400)
+  borde: '#E2E8F0',    // bordes de tablas y cajas (slate-200)
+  fondo: '#F8FAFC',    // fondo de cajas (slate-50)
+  cabecera: '#F1F5F9', // cabecera de tablas y filas de grupo (slate-100)
   blanco: '#FFFFFF',
+  verdeFila: '#ECFDF5', // fila de jerarquía destacada (emerald-50)
+  verdeTexto: '#047857',// texto de jerarquía destacado (emerald-700)
   // Prioridades y estados (fondo / texto)
-  p1: { fondo: '#FFE6E6', texto: '#CC0000' },
-  p2: { fondo: '#FFF3E6', texto: '#FF6600' },
-  p3: { fondo: '#E6F9E6', texto: '#006600' },
+  p1: { fondo: '#FEF2F2', texto: '#B91C1C' },  // red-50: fila de prioridad 1
+  p2: { fondo: '#FFFBEB', texto: '#B45309' },
+  p3: { fondo: '#ECFDF5', texto: '#047857' },
 } as const;
 
 export const FUENTE = { familia: 'Montserrat', normal: 'Montserrat-Regular.ttf', negrita: 'Montserrat-SemiBold.ttf' } as const;

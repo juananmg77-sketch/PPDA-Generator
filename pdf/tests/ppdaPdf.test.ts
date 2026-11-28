@@ -7,7 +7,7 @@ import { construirModeloPpda, nombreArchivoPpda } from '../ppdaDatos.ts';
 async function paginas(buf: Buffer): Promise<string[]> { return (await extractText(await getDocumentProxy(new Uint8Array(buf)), { mergePages: false })).text; }
 const plano = (t: string) => t.replace(/\s+/g, ' ').trim();
 
-test('plan completo: PDF de menos de 1 MB, texto real, índice con páginas y secciones correlativas 1–9', async () => {
+test('plan completo: PDF de menos de 1 MB, texto real, índice con páginas y secciones correlativas 1–8', async () => {
   const buf = await generarPdfNode(planCompleto());
   assert.ok(buf.length < 1_000_000, `pesa ${(buf.length / 1024).toFixed(0)} KB`);
   const p = await paginas(buf); const todo = p.join('\n');
@@ -15,8 +15,8 @@ test('plan completo: PDF de menos de 1 MB, texto real, índice con páginas y se
   assert.match(plano(p[0]), /PLAN DE PREVENCIÓN DE LAS PÉRDIDAS Y EL DESPERDICIO ALIMENTARIO/); assert.ok(!/Página \d+ de/.test(p[0])); // portada sin pie
   assert.ok(p.slice(1).every((t) => /Página \d+ de \d+/.test(t)), 'todas las páginas salvo la portada llevan pie');
   const ids = [...todo.matchAll(/^(\d)\. [A-ZÁÉÍÓÚÑ]/gm)].map((m) => Number(m[1]));
-  for (let n = 1; n <= 9; n++) assert.ok(todo.includes(`${n}. `), `falta la sección ${n}`);
-  assert.ok(ids.length >= 9);
+  for (let n = 1; n <= 8; n++) assert.ok(todo.includes(`${n}. `), `falta la sección ${n}`);
+  assert.ok(ids.length >= 8); assert.match(todo, /RESUMEN EJECUTIVO/);
   assert.match(todo, /ÍNDICE/); assert.match(todo, /ANEXO I · /);
   assert.ok(!/undefined|NaN|\[object|\(\)|, ,/.test(todo), 'no debe haber valores sin resolver');
 });
@@ -33,14 +33,14 @@ test('plan vacío (sin equipo, sin firmas ni logo): se ve bien y dice «Pendient
   const todo = (await paginas(buf)).join('\n');
   assert.match(todo, /Pendiente de designar/);
   assert.ok(!/undefined|NaN|\[object|\(\)|, ,/.test(todo));
-  assert.match(todo, /1\. RESUMEN EJECUTIVO/); assert.match(todo, /9\. DOCUMENTACIÓN ANEXA/);
+  assert.match(todo, /RESUMEN EJECUTIVO/); assert.match(todo, /8\. DOCUMENTACIÓN ANEXA/);
 });
 
 test('fichas: cero o vacío se muestran como «—», sin tabuladores, y la dirección no deja comas ni paréntesis vacíos', () => {
   const m = construirModeloPpda(planVacio());
-  const ficha = JSON.stringify(m.secciones[1].bloques[0]);
+  const ficha = JSON.stringify(m.secciones[2].bloques[0]);
   assert.ok(!/\t/.test(ficha)); assert.match(ficha, /"—"/);
-  const completo = JSON.stringify(construirModeloPpda(planCompleto()).secciones[1]);
+  const completo = JSON.stringify(construirModeloPpda(planCompleto()).secciones[2]);
   assert.ok(!completo.includes('\\t')); assert.match(completo, /Carrer de l'Astoria, 1, 07400 Port d'Alcúdia \(Illes Balears\)/);
 });
 

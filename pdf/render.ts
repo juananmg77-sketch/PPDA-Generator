@@ -12,25 +12,26 @@ export function fragmentos(t: Texto): string | Array<string | Nodo> {
   return partes.map((p, i) => (i % 2 === 1 ? { text: p, bold: true } : p)).filter((p) => p !== '');
 }
 
-const LINEAS_TABLA = {
-  hLineWidth: (i: number, nodo: { table: { body: unknown[] } }) => (i === 0 || i === nodo.table.body.length ? 0 : 0.5),
-  vLineWidth: () => 0,
-  hLineColor: () => COLOR.gris,
-  paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 3.5, paddingBottom: () => 3.5,
-  fillColor: (fila: number) => (fila === 0 ? COLOR.marino : fila % 2 === 0 ? COLOR.fondo : null),
-};
+const lineasTabla = (oscura: boolean) => ({
+  hLineWidth: (i: number, nodo: { table: { body: unknown[] } }) => (i === 0 || i === nodo.table.body.length ? 0.75 : 0.5),
+  vLineWidth: (i: number, nodo: { table: { widths: unknown[] } }) => (i === 0 || i === nodo.table.widths.length ? 0.75 : oscura ? 0.5 : 0),
+  hLineColor: () => COLOR.borde,
+  vLineColor: (i: number, nodo: { table: { widths: unknown[] } }) => (oscura && i > 0 && i < nodo.table.widths.length ? COLOR.texto : COLOR.borde),
+  paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4,
+  fillColor: (fila: number) => (fila === 0 ? (oscura ? COLOR.marino : COLOR.cabecera) : null),
+});
 
 const esCelda = (c: Texto | Celda): c is Celda => typeof c !== 'string';
 
 function celda(c: Texto | Celda, i: number, alinear: string | undefined): Nodo {
   const x: Celda = esCelda(c) ? c : { texto: c };
-  const base: Nodo = { text: fragmentos(x.estilo === 'grupo' ? x.texto.toUpperCase() : x.texto), fontSize: TAM.tabla, alignment: x.alinear ?? alinear ?? 'left' };
+  const base: Nodo = { text: fragmentos(x.estilo === 'grupo' ? x.texto.toUpperCase() : x.texto), fontSize: TAM.tabla, alignment: x.alinear ?? alinear ?? 'left', ...(x.fondo ? { fillColor: x.fondo } : {}), ...(x.color ? { color: x.color } : {}) };
   switch (x.estilo) {
-    case 'p1': case 'p2': case 'p3': return { ...base, bold: true, alignment: 'center', color: COLOR[x.estilo].texto, fillColor: COLOR[x.estilo].fondo };
-    case 'nivel': return { ...base, bold: true, alignment: 'center', color: COLOR.blanco, fillColor: COLOR.marca };
-    case 'grupo': return { ...base, bold: true, color: COLOR.marino, fillColor: COLOR.fondo, fontSize: TAM.cabTabla };
-    case 'gris': return { ...base, color: COLOR.gris };
-    case 'negrita': return { ...base, bold: true };
+    case 'p1': case 'p2': case 'p3': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.marino };
+    case 'nivel': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.texto };
+    case 'grupo': return { ...base, bold: true, color: COLOR.texto2, fillColor: COLOR.fondo, fontSize: TAM.cabTabla };
+    case 'gris': return { ...base, color: x.color ?? COLOR.gris2 };
+    case 'negrita': return { ...base, bold: true, color: x.color ?? COLOR.texto2 };
     default: return base;
   }
 }
@@ -49,11 +50,11 @@ function filaTabla(f: Array<Texto | Celda>, n: number, alinear: string[] | undef
 
 export function tabla(b: Extract<BloqueDoc, { k: 'tabla' }>): Nodo[] {
   const n = b.cab.length;
-  const cab = b.cab.map((c, i) => ({ text: c, bold: true, color: COLOR.blanco, fontSize: TAM.cabTabla, alignment: b.alinear?.[i] ?? 'left' }));
+  const cab = b.cab.map((c, i) => ({ text: c.toUpperCase(), bold: true, color: b.cabOscura ? COLOR.blanco : COLOR.gris, fontSize: TAM.cabTabla, alignment: b.alinear?.[i] ?? 'left' }));
   const nodo: Nodo = {
     margin: [0, 2, 0, b.pie ? 2 : 8],
     table: { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: b.anchos ?? Array(n).fill('*'), body: [cab, ...b.filas.map((f) => filaTabla(f, n, b.alinear))] },
-    layout: LINEAS_TABLA,
+    layout: lineasTabla(!!b.cabOscura),
   };
   return [nodo, ...(b.pie ? [{ text: fragmentos(b.pie), fontSize: TAM.nota, color: COLOR.gris, margin: [0, 0, 0, 8] }] : [])];
 }
@@ -75,7 +76,7 @@ function caja(b: Extract<BloqueDoc, { k: 'caja' }>): Nodo[] {
   return [{
     margin: [0, 2, 0, 8],
     table: { widths: ['*'], dontBreakRows: entera, body: [[{ stack: interior }]] },
-    layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => COLOR.gris, vLineColor: () => COLOR.gris, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 6, paddingBottom: () => 4, fillColor: () => (b.destacada ? COLOR.fondo : COLOR.blanco) },
+    layout: { hLineWidth: () => 0, vLineWidth: (i: number) => (i === 0 ? 3 : 0), vLineColor: () => COLOR.marca2, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 7, paddingBottom: () => 5, fillColor: () => (b.destacada ? COLOR.fondo : COLOR.blanco) },
     ...(entera ? { unbreakable: true } : {}),
   }];
 }
@@ -103,27 +104,27 @@ function ficha(b: Extract<BloqueDoc, { k: 'ficha' }>): Nodo[] {
   for (let i = 0; i < b.filas.length; i += 2) {
     filas.push([0, 1].map((k) => { const f = b.filas[i + k]; return f ? { stack: [{ text: fragmentos(f[0].toUpperCase()), fontSize: 6.5, bold: true, color: COLOR.gris, margin: [0, 0, 0, 2] }, { text: fragmentos(f[1]), fontSize: TAM.cuerpo, bold: true, color: COLOR.marino }] } : { text: '' }; }));
   }
-  return [{ margin: [0, 2, 0, 8], table: { widths: ['*', '*'], dontBreakRows: true, body: filas }, layout: { hLineWidth: (i: number, n: { table: { body: unknown[] } }) => (i === n.table.body.length ? 0.5 : 0), vLineWidth: () => 0, hLineColor: () => COLOR.gris, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 5, paddingBottom: () => 5, fillColor: () => COLOR.fondo } }];
+  return [{ margin: [0, 2, 0, 8], table: { widths: ['*', '*'], dontBreakRows: true, body: filas }, layout: { hLineWidth: () => 0.5, vLineWidth: (i: number) => (i === 0 || i === 2 ? 0.5 : 0), vLineColor: () => COLOR.borde, hLineColor: () => COLOR.borde, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 5, paddingBottom: () => 5, fillColor: () => COLOR.fondo } }];
 }
 
 function objetivo(b: Extract<BloqueDoc, { k: 'objetivo' }>): Nodo[] {
   const cuatro = (c: Nodo, ...resto: Nodo[]): Nodo[] => [c, ...resto];
   const cab: Nodo[][] = [
-    cuatro({ text: b.codigo, bold: true, color: COLOR.blanco, fillColor: COLOR.marca, alignment: 'center', fontSize: TAM.tabla }, { text: fragmentos(b.descripcion), bold: true, color: COLOR.marino, colSpan: 3, fontSize: TAM.cuerpo }, {}, {}),
+    cuatro({ text: b.codigo, bold: true, color: COLOR.blanco, fillColor: COLOR.marca, alignment: 'center', fontSize: TAM.tabla }, { text: fragmentos(b.descripcion), bold: true, color: COLOR.texto2, colSpan: 3, fontSize: TAM.cuerpo }, {}, {}),
     cuatro({ text: fragmentos(`**Meta:** ${b.meta}   ·   **Plazo:** ${b.plazo}   ·   **Responsable:** ${b.responsable}`), colSpan: 4, fontSize: TAM.tabla, color: COLOR.texto }, {}, {}, {}),
-    ['Ref.', 'Acción', 'Responsable', 'Plazo'].map((t) => ({ text: t, bold: true, color: COLOR.marino, fontSize: TAM.cabTabla, fillColor: COLOR.fondo })),
+    ['Ref.', 'Acción', 'Responsable', 'Plazo'].map((t) => ({ text: t.toUpperCase(), bold: true, color: COLOR.gris, fontSize: 7, fillColor: COLOR.blanco })),
   ];
   const acciones: Nodo[][] = b.acciones.length ? b.acciones.map((a) => a.map((t, i) => ({ text: fragmentos(t), fontSize: TAM.tabla, ...(i === 0 ? { bold: true, color: COLOR.marca } : {}) }))) : [[{ text: 'Sin acciones definidas', color: COLOR.gris, colSpan: 4, fontSize: TAM.tabla }, {}, {}, {}]];
   return [{
     margin: [0, 2, 0, 8], ...(b.acciones.length <= 8 ? { unbreakable: true } : {}),
     table: { widths: [46, '*', 96, 58], headerRows: 3, dontBreakRows: true, body: [...cab, ...acciones] },
-    layout: { hLineWidth: (i: number, n: { table: { body: unknown[] } }) => (i === 0 || i === n.table.body.length ? 0.5 : i <= 3 ? 0.5 : 0.25), vLineWidth: (i: number, n: { table: { widths: unknown[] } }) => (i === 0 || i === n.table.widths.length ? 0.5 : 0), hLineColor: () => COLOR.gris, vLineColor: () => COLOR.gris, paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 3.5, paddingBottom: () => 3.5, fillColor: (i: number) => (i === 0 || i === 1 ? COLOR.blanco : null) },
+    layout: { hLineWidth: (i: number, n: { table: { body: unknown[] } }) => (i === 0 || i === n.table.body.length ? 0.5 : i <= 3 ? 0.5 : 0.25), vLineWidth: (i: number, n: { table: { widths: unknown[] } }) => (i === 0 || i === n.table.widths.length ? 0.5 : 0), hLineColor: () => COLOR.borde, vLineColor: () => COLOR.borde, paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 4, paddingBottom: () => 4, fillColor: (i: number) => (i === 0 || i === 1 ? COLOR.fondo : null) },
   }];
 }
 
 function firmas(b: Extract<BloqueDoc, { k: 'firmas' }>): Nodo[] {
   const col = (f: typeof b.izquierda): Nodo => ({ stack: [
-    { text: f.titulo.toUpperCase(), bold: true, fontSize: TAM.cabTabla, color: COLOR.marino, margin: [0, 0, 0, 4] },
+    { text: f.titulo.toUpperCase(), bold: true, fontSize: TAM.cabTabla, color: COLOR.texto2, margin: [0, 0, 0, 4] },
     f.firma ? { image: f.firma, fit: [150, 52], margin: [0, 0, 0, 2] } : { text: '', margin: [0, 0, 0, 54] },
     { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: 0.5, lineColor: COLOR.gris }] },
     { text: f.nombre, bold: true, fontSize: TAM.tabla, margin: [0, 4, 0, 0] },
@@ -135,12 +136,21 @@ function firmas(b: Extract<BloqueDoc, { k: 'firmas' }>): Nodo[] {
     layout: { hLineWidth: (i: number) => (i === 0 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => COLOR.cian, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 8, paddingBottom: () => 4, fillColor: () => COLOR.blanco } }];
 }
 
+function titulo(b: Extract<BloqueDoc, { k: 'h2' | 'h3' }>): Nodo {
+  return b.k === 'h2'
+    ? { text: fragmentos(b.texto), fontSize: TAM.h2, bold: true, color: COLOR.marino, margin: [0, 10, 0, 4], headlineLevel: 2 }
+    : { text: fragmentos(b.texto), fontSize: TAM.h3, bold: true, color: COLOR.marino, margin: [0, 6, 0, 3], headlineLevel: 3 };
+}
+
 /** Bloques → nodos de pdfmake. */
 export function bloques(bs: BloqueDoc[]): Nodo[] {
-  return bs.flatMap((b): Nodo[] => {
+  return bs.flatMap((b, i): Nodo[] => {
+    const sig = bs[i + 1];
+    // Un subtítulo seguido de una tabla corta va junto con ella: nunca queda solo al pie de la página
+    if ((b.k === 'h2' || b.k === 'h3') && sig?.k === 'tabla' && sig.filas.length <= 10) return [{ unbreakable: true, stack: [titulo(b), ...tabla(sig)] }];
+    if (b.k === 'tabla' && i > 0 && (bs[i - 1].k === 'h2' || bs[i - 1].k === 'h3') && b.filas.length <= 10) return [];
     switch (b.k) {
-      case 'h2': return [{ text: fragmentos(b.texto), fontSize: TAM.h2, bold: true, color: COLOR.marino, margin: [0, 10, 0, 4], headlineLevel: 2 }];
-      case 'h3': return [{ text: fragmentos(b.texto), fontSize: TAM.h3, bold: true, color: COLOR.marino, margin: [0, 6, 0, 3], headlineLevel: 3 }];
+      case 'h2': case 'h3': return [titulo(b)];
       case 'p': return [{ text: fragmentos(b.texto), margin: [0, 0, 0, TAM.espacioParrafo], alignment: 'left' }];
       case 'nota': return [{ text: fragmentos(b.texto), fontSize: TAM.nota, color: COLOR.gris, margin: [0, 0, 0, TAM.espacioParrafo] }];
       case 'lista': return [b.numerada ? { ol: b.items.map((t) => ({ text: fragmentos(t), margin: [0, 0, 0, 2] })), margin: [0, 0, 0, 6], markerColor: COLOR.marca } : { ul: b.items.map((t) => ({ text: fragmentos(t), margin: [0, 0, 0, 2] })), margin: [0, 0, 0, 6], markerColor: COLOR.marca }];

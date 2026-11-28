@@ -1,13 +1,12 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { AppState } from '../types';
 import { Printer, FileText, CloudUpload, RefreshCw, GitBranch, Download } from 'lucide-react';
+import { supabase } from '../services/supabase';
+import type { EntradaHistorial } from '../pdf/ppdaDatos';
 
 declare global {
   interface Window {
     pdfjsLib: any;
-    html2pdf: any;
-    html2canvas: any;
-    jspdf: any;
   }
 }
 
@@ -17,6 +16,8 @@ interface FinalReportProps {
   onCloudSave?: () => Promise<void>;
   onSaveNewVersion?: () => void;
   isSyncing?: boolean;
+  /** Estado del plan en la aplicación (Borrador / Cerrado): figura en la portada y el pie del PDF. */
+  estadoPlan?: 'Borrador' | 'Cerrado';
 }
 
 const HsLogoPrint = () => (
@@ -99,7 +100,7 @@ const sanitizeForPdf = (text: string): string => {
         .replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
 };
 
-export const FinalReport: React.FC<FinalReportProps> = ({ state, setState, onCloudSave, onSaveNewVersion, isSyncing }) => {
+export const FinalReport: React.FC<FinalReportProps> = ({ state, setState, onCloudSave, onSaveNewVersion, isSyncing, estadoPlan }) => {
   const printRef = useRef<HTMLDivElement>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
@@ -129,217 +130,24 @@ export const FinalReport: React.FC<FinalReportProps> = ({ state, setState, onClo
     window.print();
   };
 
+  /** Descarga el PPDA como PDF vectorial (texto real, imagen corporativa de HS Consulting Group); ver pdf/. */
   const handleDownloadPdf = async () => {
-    const element = printRef.current;
-    if (!element) return;
-
-    // El bundle html2pdf.js expone jsPDF y html2canvas como globals
-    const html2canvas = window.html2canvas;
-    const jsPDFCtor = window.jspdf?.jsPDF;
-
-    if (!html2canvas || !jsPDFCtor) {
-      alert('Librerías PDF no cargadas. Recarga la página e inténtalo de nuevo.');
-      return;
-    }
-
     setIsGeneratingPdf(true);
-
-    // Esperar a que las fuentes terminen de cargar
     try {
-      await (document as any).fonts?.ready;
-    } catch {}
-
-    const hotelName = state.scope === 'corporate'
-      ? state.society.razonSocial
-      : state.hotelData.nombreComercial;
-    const safeName = (hotelName || 'PPDA').replace(/[^a-zA-Z0-9\- ]/g, '').trim();
-    const filename = `PPDA ${safeName}${state.version ? ' ' + state.version : ''}.pdf`;
-
-    // ====== PARÁMETROS DE PÁGINA ======
-    const PAGE_WIDTH_MM = 210;
-    const PAGE_HEIGHT_MM = 297;
-    const MARGIN_MM = 12;
-    const CONTENT_WIDTH_MM = PAGE_WIDTH_MM - 2 * MARGIN_MM;   // 186
-    const CONTENT_HEIGHT_MM = PAGE_HEIGHT_MM - 2 * MARGIN_MM; // 273
-    const RENDER_WIDTH_PX = 794; // A4 a 96dpi
-    const SCALE = 2; // factor de escala html2canvas
-
-    // ====== 1. DIVIDIR EN CHUNKS (cada .print-page-break es nueva página) ======
-    const children = Array.from(element.children).filter(
-      c => c.tagName !== 'STYLE'
-    ) as HTMLElement[];
-
-    const chunks: HTMLElement[][] = [];
-    let currentChunk: HTMLElement[] = [];
-    for (const child of children) {
-      if (child.classList.contains('print-page-break') && currentChunk.length > 0) {
-        chunks.push(currentChunk);
-        currentChunk = [];
+      // Historial de versiones del plan (plan_history) para el control de versiones; sin historial se muestra solo la versión actual
+      let historial: EntradaHistorial[] = [];
+      if (state.planId) {
+        const { data } = await supabase.from('plan_history').select('version, version_num, saved_at, change_description').eq('plan_id', state.planId).order('version_num', { ascending: true });
+        historial = ((data as Array<{ version: string; saved_at: string; change_description?: string }>) || []).map((h) => ({ version: h.version, fecha: h.saved_at, descripcion: h.change_description || 'Versión guardada', autor: state.consultor }));
       }
-      currentChunk.push(child);
-    }
-    if (currentChunk.length > 0) chunks.push(currentChunk);
-
-    // ====== 2. CREAR EL PDF ======
-    const pdf = new jsPDFCtor({
-      unit: 'mm',
-      format: 'a4',
-      orientation: 'portrait',
-      compress: true,
-    });
-
-    try {
-      let isFirstPage = true;
-
-      for (const chunk of chunks) {
-        // ====== 3. CLONAR EL CHUNK A UN CONTENEDOR TEMPORAL ======
-        const temp = document.createElement('div');
-        temp.id = 'pdf-render-temp';
-        temp.style.cssText = [
-          'position:fixed',
-          'top:0',
-          'left:-10000px',
-          `width:${RENDER_WIDTH_PX}px`,
-          'background:#ffffff',
-          'padding:32px',
-          'margin:0',
-          'box-sizing:border-box',
-          'font-family:Inter, sans-serif',
-          'color:#0f172a',
-        ].join(';');
-
-        chunk.forEach(el => {
-          const clone = el.cloneNode(true) as HTMLElement;
-          // Neutralizar print-page-break en el clon (ya manejamos la paginación manualmente)
-          clone.classList.remove('print-page-break');
-          temp.appendChild(clone);
-        });
-
-        document.body.appendChild(temp);
-
-        // Pausa para que Tailwind JIT procese los clones y el layout se asiente
-        await new Promise(r => setTimeout(r, 150));
-
-        // ====== 4. RENDER A CANVAS ======
-        const canvas = await html2canvas(temp, {
-          scale: SCALE,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-          windowWidth: RENDER_WIDTH_PX,
-          width: RENDER_WIDTH_PX,
-        });
-
-        // ====== 5. CALCULAR PUNTOS SEGUROS DE CORTE ======
-        // Posiciones Y (en canvas px) donde podemos cortar sin partir contenido.
-        // Incluye: final de cada fila de tabla, final de cada bloque .avoid-page-break,
-        // final de cada párrafo/heading/lista principal.
-        const tempRect = temp.getBoundingClientRect();
-        const tempHeight = temp.offsetHeight;
-        const canvasToTempScale = canvas.height / tempHeight;
-
-        const safeSelectors = [
-          'tr',               // filas de tabla
-          '.avoid-page-break',// bloques que no deben partirse (se corta AL FINAL del bloque)
-          'section > div',    // subbloques dentro de secciones
-          'section > p',
-          'section > h3',
-          'section > h4',
-          'section > ul',
-          'section > ol',
-          'div > p',
-          'div > div',
-          'h3', 'h4', 'h5',
-          'li',
-        ].join(', ');
-
-        const safeEls = Array.from(temp.querySelectorAll(safeSelectors)) as HTMLElement[];
-        const safePointsPx = new Set<number>();
-        safePointsPx.add(0);
-        safePointsPx.add(canvas.height);
-
-        for (const el of safeEls) {
-          const r = el.getBoundingClientRect();
-          const bottomRelative = r.bottom - tempRect.top;
-          const bottomCanvasPx = bottomRelative * canvasToTempScale;
-          if (bottomCanvasPx > 0 && bottomCanvasPx <= canvas.height) {
-            // Añadir 4px de respiro (evita cortar justo en el borde inferior de un bloque)
-            safePointsPx.add(Math.floor(bottomCanvasPx) + 4);
-          }
-        }
-
-        const sortedSafePoints = Array.from(safePointsPx).sort((a, b) => a - b);
-
-        // ====== 6. CALCULAR EL ALTO DE PÁGINA EN CANVAS PX ======
-        const pxPerMm = canvas.width / CONTENT_WIDTH_MM;
-        const pageHeightPx = CONTENT_HEIGHT_MM * pxPerMm;
-
-        // ====== 7. TROCEAR Y AÑADIR PÁGINAS ======
-        let currentY = 0;
-        while (currentY < canvas.height - 1) {
-          const desiredEnd = currentY + pageHeightPx;
-          let sliceEnd: number;
-
-          if (desiredEnd >= canvas.height) {
-            // Cabe todo lo que queda en una página
-            sliceEnd = canvas.height;
-          } else {
-            // Buscar el mayor punto seguro dentro de (currentY, desiredEnd]
-            // Requerimos que el punto esté al menos a un 50% del alto de página
-            // para evitar páginas casi vacías
-            const minSliceHeight = pageHeightPx * 0.5;
-            let bestSafe = 0;
-            for (const sp of sortedSafePoints) {
-              if (sp <= desiredEnd && sp >= currentY + minSliceHeight) {
-                bestSafe = sp;
-              }
-            }
-            sliceEnd = bestSafe > 0 ? bestSafe : desiredEnd;
-          }
-
-          const sliceHeightPx = Math.ceil(sliceEnd - currentY);
-          if (sliceHeightPx <= 0) break;
-
-          // Crear canvas de slice con fondo blanco
-          const sliceCanvas = document.createElement('canvas');
-          sliceCanvas.width = canvas.width;
-          sliceCanvas.height = sliceHeightPx;
-          const ctx = sliceCanvas.getContext('2d');
-          if (ctx) {
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-            ctx.drawImage(canvas, 0, -currentY);
-          }
-
-          const imgData = sliceCanvas.toDataURL('image/jpeg', 0.95);
-          const sliceHeightMm = sliceHeightPx / pxPerMm;
-
-          if (!isFirstPage) pdf.addPage();
-          isFirstPage = false;
-
-          pdf.addImage(
-            imgData,
-            'JPEG',
-            MARGIN_MM,
-            MARGIN_MM,
-            CONTENT_WIDTH_MM,
-            Math.min(sliceHeightMm, CONTENT_HEIGHT_MM)
-          );
-
-          currentY = sliceEnd;
-        }
-
-        // Limpiar el contenedor temporal antes del siguiente chunk
-        document.body.removeChild(temp);
-      }
-
-      pdf.save(filename);
+      const { generarPpdaPdf } = await import('../pdf/generarPpdaPdf');
+      const { blob, nombre } = await generarPpdaPdf(state, { estado: estadoPlan === 'Cerrado' ? 'Aprobado' : estadoPlan === 'Borrador' ? 'Borrador' : undefined, historial });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
       console.error('PDF generation failed:', e);
       alert(`Error generando el PDF: ${(e as Error).message || 'error desconocido'}`);
-      // Limpiar cualquier temp que haya quedado
-      const leftover = document.getElementById('pdf-render-temp');
-      if (leftover?.parentNode) leftover.parentNode.removeChild(leftover);
     } finally {
       setIsGeneratingPdf(false);
     }

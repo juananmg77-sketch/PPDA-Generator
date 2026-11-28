@@ -1498,6 +1498,7 @@ const App: React.FC = () => {
                 onCloudSave={handleCloudSave}
                 onSaveNewVersion={currentUserRole !== 'viewer' ? handleClosePlan : undefined}
                 isSyncing={isSyncing}
+                estadoPlan={planEstado}
             />
         )}
 

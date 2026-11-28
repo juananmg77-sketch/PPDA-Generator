@@ -12,7 +12,7 @@ const ctx: ContextoAnexo = {
 
 const casos: Array<[string, ReturnType<typeof anexoFormacion>, string[]]> = [
   ['formación', anexoFormacion(ctx), ['Capacitar a todo el personal implicado', 'Jerarquía de prioridades según Ley 1/2025', 'registro de asistencia firmado por cada empleado']],
-  ['decisión', anexoDecision(ctx), ['Elaboraciones calientes de cocina sin salir a buffet', 'PROHIBICIÓN ABSOLUTA', 'Guía HORECA Gobierno Vasco']],
+  ['decisión', anexoDecision(ctx), ['Elaboraciones calientes de cocina sin salir a buffet', 'Prohibición absoluta', 'Guía HORECA Gobierno Vasco']],
 ];
 
 for (const [nombre, anexo, frases] of casos) {

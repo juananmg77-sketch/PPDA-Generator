@@ -81,6 +81,20 @@ function caja(b: Extract<BloqueDoc, { k: 'caja' }>): Nodo[] {
   }];
 }
 
+function banda(b: Extract<BloqueDoc, { k: 'banda' }>): Nodo[] {
+  return [{ margin: [0, 12, 0, 6], unbreakable: true, headlineLevel: 2,
+    table: { widths: [6, '*'], body: [[{ text: '', fillColor: b.color }, { stack: [{ text: fragmentos(b.titulo.toUpperCase()), bold: true, fontSize: TAM.h2, color: b.color }, ...(b.subtitulo ? [{ text: fragmentos(b.subtitulo), fontSize: TAM.tabla, color: COLOR.texto, margin: [0, 2, 0, 0] }] : [])], fillColor: b.fondo, margin: [4, 5, 4, 5] }]] },
+    layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } }];
+}
+
+function tarjetas(b: Extract<BloqueDoc, { k: 'tarjetas' }>): Nodo[] {
+  const n = b.items.length; const sep = 6; const ancho = (PAGINA.anchoUtil - (n - 1) * sep) / n;
+  const cols = Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? sep : ancho));
+  return [{ margin: [0, 2, 0, 8], unbreakable: true,
+    table: { widths: cols, body: [Array.from({ length: n * 2 - 1 }, (_, i) => { if (i % 2) return { text: '' }; const t = b.items[i / 2]; return { fillColor: t.fondo, margin: [8, 7, 8, 7], stack: [{ text: fragmentos(t.titulo.toUpperCase()), bold: true, fontSize: 9, color: t.color, margin: [0, 0, 0, 3] }, { text: fragmentos(t.texto), fontSize: TAM.tabla, color: COLOR.texto }] }; })] },
+    layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } }];
+}
+
 function kpis(b: Extract<BloqueDoc, { k: 'kpis' }>): Nodo[] {
   const por = Math.min(4, Math.max(1, b.items.length)); const sep = 6;
   const ancho = (PAGINA.anchoUtil - (por - 1) * sep) / por;
@@ -148,6 +162,11 @@ export function bloques(bs: BloqueDoc[]): Nodo[] {
     const sig = bs[i + 1];
     // Un subtítulo seguido de una tabla corta va junto con ella: nunca queda solo al pie de la página
     if ((b.k === 'h2' || b.k === 'h3') && sig?.k === 'tabla' && sig.filas.length <= 10) return [{ unbreakable: true, stack: [titulo(b), ...tabla(sig)] }];
+    // Una banda de bloque va junto con lo que le sigue (caja o tabla corta): nunca queda sola al pie de la página
+    const unePrev = (k: BloqueDoc | undefined) => !!k && (k.k === 'caja' || (k.k === 'tabla' && k.filas.length <= 10));
+    if (b.k === 'banda' && unePrev(sig)) return [{ unbreakable: true, stack: [...banda(b), ...bloques([sig])] }];
+    if (b.k === 'caja' && sig?.k === 'tabla' && sig.filas.length <= 10 && i > 0 && bs[i - 1].k !== 'banda') return [{ unbreakable: true, stack: [...caja(b), ...tabla(sig)] }];
+    if (i > 0 && ((bs[i - 1].k === 'banda' && unePrev(b)) || (b.k === 'tabla' && bs[i - 1].k === 'caja' && b.filas.length <= 10 && i > 1 && bs[i - 2].k !== 'banda'))) return [];
     if (b.k === 'tabla' && i > 0 && (bs[i - 1].k === 'h2' || bs[i - 1].k === 'h3') && b.filas.length <= 10) return [];
     switch (b.k) {
       case 'h2': case 'h3': return [titulo(b)];
@@ -157,6 +176,8 @@ export function bloques(bs: BloqueDoc[]): Nodo[] {
       case 'tabla': return tabla(b);
       case 'caja': return caja(b);
       case 'kpis': return kpis(b);
+      case 'banda': return banda(b);
+      case 'tarjetas': return tarjetas(b);
       case 'ficha': return ficha(b);
       case 'objetivo': return objetivo(b);
       case 'firmas': return firmas(b);

@@ -1,60 +1,76 @@
 // Anexo IV · Tabla de Decisión de Reutilización de Excedentes de Buffet Hotelero.
 // En el HTML es una infografía (dos imágenes: public/clasificacion-bloques-p1.png y p2.png) más las notas técnicas v1.2;
 // aquí se transcribe a tablas y cajas, en el orden lógico de decisión (A → B → C → jerarquía).
-import type { AnexoDoc, BloqueDoc, ContextoAnexo } from '../tipos.ts';
+import type { AnexoDoc, BloqueDoc, Celda, ContextoAnexo } from '../tipos.ts';
 import { limpio, vacioSiNada } from '../texto.ts';
+import { COLOR } from '../theme.ts';
 
-const CAB = ['Código', 'Situación', 'Condiciones / pregunta de decisión', 'Destino'];
-const ANCHOS: Array<number | '*' | 'auto'> = [38, '*', '*', '*'];
+// Semáforo del anexo: verde = permitido, ámbar = condicionado, rojo = prohibido
+const V = { color: '#047857', fondo: '#ECFDF5' };
+const A = { color: '#B45309', fondo: '#FFFBEB' };
+const R = { color: '#B91C1C', fondo: '#FEF2F2' };
+const cod = (c: string, t: { color: string; fondo: string }): Celda => ({ texto: c, estilo: 'nivel', fondo: t.color, color: '#FFFFFF' });
+const fila = (c: string, t: { color: string; fondo: string }, sit: string, cond: string, dest: string, etiqueta?: string): Celda[] => [cod(c, t), { texto: etiqueta ? `**${etiqueta}**\n${sit}` : sit, fondo: t.fondo }, { texto: cond }, { texto: dest }];
+
+const CAB = ['Cód.', 'Situación del alimento', 'Condiciones que deben cumplirse', 'Destino permitido'];
+const ANCHOS: Array<number | '*' | 'auto'> = [30, 118, '*', 128];
 
 export function anexoDecision(ctx: ContextoAnexo): AnexoDoc {
   const dir = vacioSiNada(ctx.state?.team?.find(t => t.id === 'dir')?.nombre) || 'Dirección del establecimiento';
   const bloques: BloqueDoc[] = [
-    { k: 'p', texto: '**CLASIFICACIÓN DE ALIMENTOS EXCEDENTES EN HOTEL** — Criterios de reutilización · Ley 1/2025 de Prevención de Pérdidas y Desperdicio Alimentario · HS Consulting Group' },
-
-    { k: 'h2', texto: 'BLOQUE A — REUTILIZACIÓN PARA CONSUMO HUMANO: PERMITIDA (APTO — PERMITIDO)' },
-    { k: 'p', texto: 'Excedentes NO expuestos al cliente · Trazabilidad higiénica íntegra · Art. 5 Ley 1/2025 + Reg. (CE) 852/2004' },
-    { k: 'tabla', cab: CAB, anchos: ANCHOS, filas: [
-      ['A1', 'Elaboraciones calientes de cocina sin salir a buffet', 'Tº mant. ≥65°C · <4h desde elaboración · Estado organoléptico correcto · Sin contacto con cliente', 'Regenerar ≥75°C verificado en centro de pieza · Uso el mismo día · USO ÚNICO'],
-      ['A2', 'Pastas, arroces y legumbres cocidas sin exponer', 'Enfriamiento ≤4°C en <2h · Etiqueta: producto, fecha/hora, operario · Consumo en 24h', 'Guisos, sopas, ensaladas templadas, comida de personal'],
-      ['A3', 'Verduras y hortalizas cocinadas sobrantes de producción', 'Tº correcta mantenida · Sin deterioro organoléptico · Etiqueta de trazabilidad interna', 'Cremas, purés, salteados, rellenos, guarniciones, comida de personal'],
-      ['A4', 'Pan y bollería envasados individualmente — NO abiertos por el cliente', 'Envase íntegro sin manipulación · Dentro de fecha · Sin contaminación exterior', 'Consumo directo (si en fecha) · Pan rallado, picatostes, torrijas, rellenos'],
-      ['A5', 'Lácteos en envase cerrado no abierto (yogures, quesos porción, mantequilla individual)', 'Envase cerrado · Tº cadena de frío ≤8°C · Dentro de fecha de caducidad/CP', 'Consumo directo · Salsas, natillas, postres cocidos, comida de personal'],
-      ['A6', 'Frutas enteras con corteza / piel incomestible (plátano, naranja, sandía, piña...)', 'Piel intacta sin cortes ni daños · Sin signos de deterioro · Conservación correcta', 'Consumo directo (pelado en cocina) · Mermeladas, compotas, smoothies pasteurizados'],
+    { k: 'p', texto: 'Este anexo indica **qué puede hacerse con la comida que sobra en un buffet de hotel**. Cada alimento se clasifica según haya sido o no expuesto al cliente y según cómo estuviera protegido. Cuando existe duda sobre la seguridad del alimento, **se descarta**.' },
+    { k: 'h2', texto: 'Cómo usar esta tabla' },
+    { k: 'tabla', cab: ['Paso', 'Pregunta', 'Si la respuesta es…', 'Bloque'], anchos: [34, '*', 170, 64], alinear: ['center', 'left', 'left', 'center'], filas: [
+      [{ texto: '1', estilo: 'nivel' }, '¿El alimento **no llegó a salir** al buffet (sigue en cocina o en su envase cerrado)?', 'Sí: puede reutilizarse con las condiciones del Bloque A', cod('A', V)],
+      [{ texto: '2', estilo: 'nivel' }, '¿Estuvo en el buffet pero **protegido** (envase cerrado íntegro o dispensador hermético)?', 'Sí: se evalúa caso a caso, y ante cualquier duda se descarta', cod('B', A)],
+      [{ texto: '3', estilo: 'nivel' }, '¿Estuvo **expuesto al cliente sin protección**?', 'No se reutiliza para consumo humano. Solo C1 y C2 admiten transformarse con cocción', cod('C', R)],
     ] },
-    { k: 'caja', titulo: 'USO ÚNICO — Los alimentos del Bloque A reutilizados no pueden volver a reutilizarse por segunda vez.', bloques: [
-      { k: 'p', texto: 'Regeneración obligatoria ≥75°C verificada con termómetro calibrado en el centro de pieza antes de cualquier reutilización. No recongelar si previamente descongelado (RD 1021/2022 art. 9).' },
+    { k: 'tarjetas', items: [
+      { titulo: 'A · Permitido', texto: 'No expuesto al cliente. Uso único.', ...V },
+      { titulo: 'B · Condicionado', texto: 'Con protección. Ante la duda, descartar.', ...A },
+      { titulo: 'C · Prohibido', texto: 'Expuesto sin protección. Descartar.', ...R },
     ] },
 
-    { k: 'h2', texto: 'BLOQUE B — REUTILIZACIÓN CONDICIONADA (CONDICIONADO)' },
-    { k: 'p', texto: 'Expuestos con protección integral · Evaluar caso a caso · Ante cualquier duda: DESCARTAR obligatoriamente' },
+    { k: 'banda', titulo: 'Bloque A · Reutilización permitida', subtitulo: 'Excedentes no expuestos al cliente, con trazabilidad higiénica completa. Art. 5 Ley 1/2025 y Reg. (CE) 852/2004.', ...V },
     { k: 'tabla', cab: CAB, anchos: ANCHOS, filas: [
-      ['B1 (VERIFICAR HERMETICIDAD)', 'Salsas, cereales y cacao en dispensadores herméticos cerrados', 'Hermeticidad funcional verificada · Tº correcta · Sin signos de contaminación del equipo · Si duda sobre hermeticidad: DESCARTAR', 'Salsas: regenerar ≥75°C · Cereales: solo si se reenvasan herméticamente · Si duda: DESCARTAR'],
-      ['B2 (EXPOSICIÓN ≤2H)', 'Porciones envasadas expuestas en buffet sin abrir (sándwiches film, postres cubiertos)', 'Envase cerrado íntegro · Tº ≤8°C si producto frío · Tiempo de exposición ≤2h · Sin condensación visible', 'Consumo en jornada o comida de personal · Si Tº fuera de rango o envase comprometido: DESCARTAR'],
+      fila('A1', V, 'Elaboraciones calientes de cocina sin salir a buffet', 'Mantenidas a ≥65 °C · Menos de 4 h desde la elaboración · Estado organoléptico correcto · Sin contacto con el cliente', 'Regenerar a ≥75 °C, medido en el centro de la pieza · Usar el mismo día · **Uso único**'),
+      fila('A2', V, 'Pastas, arroces y legumbres cocidas sin exponer', 'Enfriar a ≤4 °C en menos de 2 h · Etiqueta con producto, fecha/hora y operario · Consumir en 24 h', 'Guisos, sopas, ensaladas templadas, comida de personal'),
+      fila('A3', V, 'Verduras y hortalizas cocinadas sobrantes de producción', 'Temperatura correcta mantenida · Sin deterioro organoléptico · Etiqueta de trazabilidad interna', 'Cremas, purés, salteados, rellenos, guarniciones, comida de personal'),
+      fila('A4', V, 'Pan y bollería envasados individualmente, no abiertos por el cliente', 'Envase íntegro sin manipular · Dentro de fecha · Sin contaminación exterior', 'Consumo directo (en fecha) · Pan rallado, picatostes, torrijas, rellenos'),
+      fila('A5', V, 'Lácteos en envase cerrado (yogures, quesos en porción, mantequilla individual)', 'Envase cerrado · Cadena de frío ≤8 °C · Dentro de la fecha de caducidad o consumo preferente', 'Consumo directo · Salsas, natillas, postres cocidos, comida de personal'),
+      fila('A6', V, 'Frutas enteras con piel no comestible (plátano, naranja, sandía, piña…)', 'Piel intacta, sin cortes ni daños · Sin signos de deterioro · Conservación correcta', 'Consumo directo (pelada en cocina) · Mermeladas, compotas, smoothies pasteurizados'),
+    ] },
+    { k: 'caja', titulo: 'Uso único: lo reutilizado del Bloque A no puede reutilizarse una segunda vez.', bloques: [
+      { k: 'p', texto: 'Antes de reutilizarlo hay que regenerarlo a ≥75 °C con termómetro calibrado, midiendo en el centro de la pieza. No se recongela lo que ya estuvo descongelado (RD 1021/2022, art. 9).' },
     ] },
 
-    { k: 'h2', texto: 'BLOQUE C — EXPUESTOS EN AUTOSERVICIO SIN PROTECCIÓN (PROHIBIDO)' },
-    { k: 'p', texto: 'Reutilización directa PROHIBIDA · C1–C2: excepción solo con TT documentado · C3–C5: DESCARTE OBLIGATORIO sin excepción posible' },
-    { k: 'caja', titulo: 'EXCEPCIÓN ADMITIDA — C1 y C2', bloques: [
-      { k: 'p', texto: 'Transformación mediante Tratamiento Térmico ≥75°C en la elaboración final · Documentado · El mismo día de extracción del buffet' },
+    { k: 'banda', titulo: 'Bloque B · Reutilización condicionada', subtitulo: 'Expuestos con protección integral. Se evalúa caso a caso; ante cualquier duda, descartar.', ...A },
+    { k: 'tabla', cab: CAB, anchos: ANCHOS, filas: [
+      fila('B1', A, 'Salsas, cereales y cacao en dispensadores herméticos cerrados', 'Hermeticidad funcional comprobada · Temperatura correcta · Sin signos de contaminación del equipo · Si hay duda sobre la hermeticidad: **descartar**', 'Salsas: regenerar a ≥75 °C · Cereales: solo si se reenvasan herméticamente · Si hay duda: **descartar**', 'Verificar hermeticidad'),
+      fila('B2', A, 'Porciones envasadas expuestas en el buffet sin abrir (sándwiches en film, postres cubiertos)', 'Envase cerrado e íntegro · ≤8 °C si es producto frío · Expuesto como máximo 2 h · Sin condensación visible', 'Consumo en la misma jornada o comida de personal · Si la temperatura está fuera de rango o el envase está dañado: **descartar**', 'Exposición máxima 2 h'),
+    ] },
+
+    { k: 'banda', titulo: 'Bloque C · Expuestos sin protección: reutilización prohibida', subtitulo: 'C1 y C2 solo pueden transformarse con tratamiento térmico documentado. C3, C4 y C5 se descartan siempre.', ...R },
+    { k: 'caja', titulo: 'Excepción admitida: C1 y C2', bloques: [
+      { k: 'p', texto: 'Solo mediante **tratamiento térmico ≥75 °C en la elaboración final**, documentado y realizado el mismo día en que se retira del buffet.' },
     ] },
     { k: 'tabla', cab: CAB, anchos: ANCHOS, filas: [
-      ['C1 (TT ≥75°C OBLIGATORIO)', 'Charcutería, embutidos, quesos en tabla y fiambres expuestos en buffet frío abierto', 'SOLO si: sin deterioro organoléptico · Usado como INGREDIENTE de elaboración caliente el mismo día · Nunca consumo directo sin cocción previa', 'Pizza, quiche, empanada, pasta rellena, croquetas — cocción completa ≥75°C en elaboración final'],
-      ['C2 (TT ≥75°C OBLIGATORIO)', 'Pan, bollería y pastelería expuestos sin envase en cestillos / bandejas abiertas', 'SOLO si: sin contaminación visible · Destinado EXCLUSIVAMENTE a transformación · Jefe de Cocina valida y documenta la decisión', 'Pan rallado, picatostes (fritura ≥170°C), torrijas, puding de pan — NUNCA consumo sin transformación previa'],
+      fila('C1', R, 'Charcutería, embutidos, quesos en tabla y fiambres expuestos en buffet frío abierto', 'Solo si: no hay deterioro organoléptico · se usa como **ingrediente** de una elaboración caliente el mismo día · nunca se consume directamente sin cocción', 'Pizza, quiche, empanada, pasta rellena, croquetas, con cocción completa a ≥75 °C en la elaboración final', 'Tratamiento térmico ≥75 °C obligatorio'),
+      fila('C2', R, 'Pan, bollería y pastelería expuestos sin envase en cestillos o bandejas abiertas', 'Solo si: no hay contaminación visible · se destina **exclusivamente a transformación** · el Jefe de Cocina valida y documenta la decisión', 'Pan rallado, picatostes (fritura ≥170 °C), torrijas, pudin de pan. **Nunca** consumo sin transformación previa', 'Tratamiento térmico ≥75 °C obligatorio'),
     ] },
-    { k: 'caja', titulo: 'PROHIBICIÓN ABSOLUTA — C3, C4 y C5', bloques: [
-      { k: 'p', texto: 'El TT posterior NO rehabilita la inocuidad perdida por exposición · DESCARTE OBLIGATORIO sin excepción posible' },
+    { k: 'caja', titulo: 'Prohibición absoluta: C3, C4 y C5', bloques: [
+      { k: 'p', texto: 'El tratamiento térmico posterior **no recupera** la inocuidad perdida por la exposición. Descarte obligatorio, sin excepción.' },
     ] },
-    { k: 'tabla', cab: CAB, anchos: ANCHOS, filas: [
-      ['C3', 'Carnes, aves, pescados y huevos cocinados en buffet caliente abierto', 'Riesgo acumulado no mitigable. Multiplicación microbiana y contaminación cruzada. El TT posterior no rehabilita la inocuidad. DESCARTE OBLIGATORIO', 'Alimentación animal* · Compostaje / Biogás · Residuo orgánico'],
-      ['C4', 'Frutas peladas/cortadas, ensaladas y verduras crudas en buffet frío', 'Alta carga microbiana. Contaminación cruzada por manipulación de clientes y exposición ambiental prolongada. DESCARTE OBLIGATORIO', 'Alimentación animal* · Compostaje / Biogás · Residuo orgánico'],
-      ['C5', 'Lácteos sin envase expuestos (quesos en tabla, nata, mantequilla en bloque)', 'Alto riesgo. Sin trazabilidad higiénica tras exposición ambiental y contaminación con utensilios de clientes. DESCARTE OBLIGATORIO', 'Compostaje / Biogás (gestor autorizado) · Residuo orgánico'],
+    { k: 'tabla', cab: ['Cód.', 'Situación del alimento', 'Por qué se descarta', 'Destino permitido'], anchos: ANCHOS, filas: [
+      fila('C3', R, 'Carnes, aves, pescados y huevos cocinados en buffet caliente abierto', 'Riesgo acumulado que no se puede reducir: multiplicación microbiana y contaminación cruzada. Descarte obligatorio', 'Alimentación animal* · Compostaje / biogás · Residuo orgánico'),
+      fila('C4', R, 'Frutas peladas o cortadas, ensaladas y verduras crudas en buffet frío', 'Alta carga microbiana por manipulación de los clientes y exposición ambiental prolongada. Descarte obligatorio', 'Alimentación animal* · Compostaje / biogás · Residuo orgánico'),
+      fila('C5', R, 'Lácteos sin envase expuestos (quesos en tabla, nata, mantequilla en bloque)', 'Alto riesgo: no hay trazabilidad higiénica tras la exposición y el contacto con los utensilios de los clientes. Descarte obligatorio', 'Compostaje / biogás (gestor autorizado) · Residuo orgánico'),
     ] },
 
     { k: 'caja', titulo: 'JERARQUÍA OBLIGATORIA — Art. 5 Ley 1/2025 · Excedentes no reutilizables para consumo humano:', bloques: [
       { k: 'lista', numerada: true, items: [
         'Donación alimentaria (entidades autorizadas)',
-        'Alimentación animal* (si normativa CCAA lo permite)',
+        'Alimentación animal* (si la normativa de la comunidad autónoma lo permite)',
         'Compostaje / Biogás (gestor autorizado)',
         'Residuo orgánico',
       ] },

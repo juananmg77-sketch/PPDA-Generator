@@ -9,8 +9,9 @@ import { definicionPpda } from '../ppdaDocumento.ts';
 const url = (p: string) => 'data:' + (p.endsWith('jpg') ? 'image/jpeg' : 'image/png') + ';base64,' + readFileSync(new URL('../../public' + p, import.meta.url)).toString('base64');
 const ft = (n: string) => new URL('../../public/fonts/Montserrat-' + n + '.ttf', import.meta.url).pathname;
 export const recursos = { portada: url('/brand/ppda/portada.jpg'), logo: url('/brand/ppda/logo-hs.png'), logoBlanco: url('/brand/ppda/logo-hs-blanco.png'), banda: url('/brand/ppda/banda-degradado.png') };
-/** Logo de cliente de prueba: el mismo logo en PNG (un PNG pequeño y válido). */
-export const logoCliente = url('/icon-192.png');
+/** Logo de cliente y firma de prueba: imágenes neutras (no son de ninguna marca). */
+export const logoCliente = 'data:image/png;base64,' + readFileSync(new URL('./logo-cliente-prueba.png', import.meta.url)).toString('base64');
+const firmaPrueba = 'data:image/png;base64,' + readFileSync(new URL('./firma-prueba.png', import.meta.url)).toString('base64');
 
 const PRIOS = ['1', '2', '3', ''] as const;
 export function planCompleto(): AppState {
@@ -27,7 +28,7 @@ export function planCompleto(): AppState {
     areas, team: [{ id: 'dir', departamento: 'Dirección', nombre: 'Cristina Llompart', cargo: 'Directora', email: 'direccion@hotel.com', telefono: '971 000 000', funcion: 'Responsable del plan' }, { id: 'cal', departamento: 'Calidad', nombre: 'Juan Muñoz', cargo: 'Consultor', email: 'jm@hs.es', telefono: '', funcion: 'Coordinación' }],
     diagnosisData: diagnosis, objectives: objetivos,
     measurementConfig: { kpis: [{ id: 'k1', nombre: 'Kg de desperdicio por comensal', selected: true, frecuencia: 'Mensual', responsable: 'Jefe de cocina', lineaBase: '0,085 kg' }, { id: 'k2', nombre: 'Kg totales mensuales', selected: true, frecuencia: 'Mensual', responsable: 'Jefe de cocina', lineaBase: '1.250 kg' }, { id: 'k3', nombre: '% de excedente donado', selected: true, frecuencia: 'Trimestral', responsable: 'Dirección', lineaBase: '0 %' }], reporting: { frecuencia: 'Trimestral', responsable: 'Dirección' }, annualReview: { frecuencia: 'Anual', responsable: 'Dirección' } },
-    baselineYear: '2025', periodoPlan: '2026-2030', objetivoGeneralReduccion: 15, fechaVisita: '2026-03-01', consultor: 'Juan Antonio Muñoz', aiAdvice: null, isAiLoading: false, currentTrackingYear: 2026, version: 'V2', planId: 'p1', consultantSignature: logoCliente, directorSignature: '',
+    baselineYear: '2025', periodoPlan: '2026-2030', objetivoGeneralReduccion: 15, fechaVisita: '2026-03-01', consultor: 'Juan Antonio Muñoz', aiAdvice: null, isAiLoading: false, currentTrackingYear: 2026, version: 'V2', planId: 'p1', consultantSignature: firmaPrueba, directorSignature: '',
   } as unknown as AppState;
 }
 export function planVacio(): AppState {

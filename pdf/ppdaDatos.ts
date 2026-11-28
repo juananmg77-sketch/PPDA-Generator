@@ -182,7 +182,7 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
       filas: NIVELES.map(([n, p, d], i): Celda[] => {
         const fondo = i === 0 ? COLOR.verdeFila : i % 2 === 1 ? COLOR.blanco : COLOR.fondo;
         const verde = i < 2; const ultimo = i === 5;
-        return [{ texto: n, estilo: 'nivel', fondo, color: ultimo ? COLOR.gris2 : COLOR.texto }, { texto: p.toUpperCase(), estilo: 'negrita', fondo, color: verde ? COLOR.verdeTexto : ultimo ? COLOR.gris2 : COLOR.texto }, { texto: d, fondo, color: ultimo ? COLOR.gris2 : COLOR.texto }];
+        return [{ texto: n, estilo: 'nivel', fondo: ['#047857', '#059669', '#10B981', '#34D399', '#6EE7B7', '#CBD5E1'][i], color: i >= 4 ? '#334155' : '#FFFFFF' }, { texto: p.toUpperCase(), estilo: 'negrita', fondo, color: verde ? COLOR.verdeTexto : ultimo ? COLOR.gris2 : COLOR.texto }, { texto: d, fondo, color: ultimo ? COLOR.gris2 : COLOR.texto }];
       }) },
   ] };
 
@@ -190,12 +190,16 @@ export function construirModeloPpda(st: AppState, op: OpcionesPpda = {}): Modelo
   const dx = st.diagnosisData ?? [];
   const generan = dx.filter((d) => d.genera);
   const etapas = Array.from(new Set(generan.map((d) => limpio(d.etapa))));
-  const filasDx: Array<Array<string | Celda>> = etapas.flatMap((e, i) => { return [[{ texto: `ETAPA ${datosEtapa(e, i).num} · ${e.toUpperCase()}${datosEtapa(e, i).descripcion ? `  —  ${datosEtapa(e, i).descripcion}` : ''}`, estilo: 'grupo' as const, span: 3, fondo: datosEtapa(e, i).color, color: '#FFFFFF' }], ...generan.filter((d) => limpio(d.etapa) === e).map((d): Array<string | Celda> => { const rojo = d.prioridad === '1' ? { fondo: COLOR.p1.fondo } : {}; return [{ texto: limpio(d.elemento), estilo: 'negrita', ...rojo }, { texto: limpio(d.causa), ...rojo }, celdaPrioridad(d.prioridad)]; })]; });
+  const tablasDx: BloqueDoc[] = etapas.map((e, i): BloqueDoc => {
+    const de = datosEtapa(e, i);
+    const filas = generan.filter((d) => limpio(d.etapa) === e).map((d): Array<string | Celda> => { const rojo = d.prioridad === '1' ? { fondo: COLOR.p1.fondo } : {}; return [{ texto: limpio(d.elemento), estilo: 'negrita', ...rojo }, { texto: limpio(d.causa), ...rojo }, celdaPrioridad(d.prioridad)]; });
+    return { k: 'tabla', cab: ['Elemento', 'Situación observada', 'Prioridad'], anchos: [140, '*', 52], alinear: ['left', 'left', 'center'], filas,
+      banda: { texto: `ETAPA ${de.num} · ${e.toUpperCase()}${de.descripcion ? `  —  ${de.descripcion}` : ''}`, estilo: 'grupo', span: 3, fondo: de.color, color: '#FFFFFF' },
+      ...(i === etapas.length - 1 ? { pie: 'Prioridad: 1 = crítica · 2 = media · 3 = baja.' } : {}) };
+  });
   const sinGenerar = dx.filter((d) => !d.genera);
   const diagnostico: SeccionPpda = { id: '4', titulo: 'Diagnóstico de situación', bloques: [
-    { k: 'tabla', cab: ['Elemento', 'Situación observada', 'Prioridad'], anchos: [140, '*', 52], alinear: ['left', 'left', 'center'],
-      filas: filasDx.length ? filasDx : [[{ texto: 'No se han registrado puntos de generación significativos.', estilo: 'gris', span: 3 }]],
-      pie: 'Prioridad: 1 = crítica · 2 = media · 3 = baja.' },
+    ...(tablasDx.length ? tablasDx : [{ k: 'tabla' as const, cab: ['Elemento', 'Situación observada', 'Prioridad'], anchos: [140, '*', 52] as Array<number | '*'>, filas: [[{ texto: 'No se han registrado puntos de generación significativos.', estilo: 'gris' as const, span: 3 }]] }]),
     ...(sinGenerar.length ? [{ k: 'h2' as const, texto: 'Elementos evaluados sin generación relevante' }, { k: 'tabla' as const, cab: ['Etapa', 'Elemento'], anchos: [150, '*'] as Array<number | '*'>, filas: sinGenerar.map((d) => [limpio(d.etapa), limpio(d.elemento)]) }] : []),
   ] };
 

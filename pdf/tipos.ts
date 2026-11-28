@@ -29,7 +29,7 @@ export type BloqueDoc =
   /** Tabla con cabecera azul marino que se repite en cada página; las filas no se parten. */
   | { k: 'banda'; titulo: Texto; subtitulo?: Texto; fondo: string; color: string }
   | { k: 'tarjetas'; items: Array<{ titulo: Texto; texto: Texto; fondo: string; color: string }> }
-  | { k: 'tabla'; cab: Texto[]; filas: Array<Array<Texto | Celda>>; anchos?: Array<number | '*' | 'auto'>; alinear?: Alineacion[]; pie?: Texto; /** Cabecera oscura (azul marino) en lugar de la gris clara. */ cabOscura?: boolean }
+  | { k: 'tabla'; cab: Texto[]; filas: Array<Array<Texto | Celda>>; anchos?: Array<number | '*' | 'auto'>; alinear?: Alineacion[]; pie?: Texto; /** Cabecera oscura (azul marino) en lugar de la gris clara. */ cabOscura?: boolean; /** Fila de título que se pone sobre la cabecera y se repite con ella en cada página (por ejemplo, la etapa del diagnóstico). */ banda?: Celda }
   /** Tarjetas de cifras clave (resumen ejecutivo). */
   | { k: 'kpis'; items: Array<{ titulo: Texto; valor: Texto; sub?: Texto }> }
   /** Ficha de datos en dos columnas (etiqueta arriba, valor debajo). */

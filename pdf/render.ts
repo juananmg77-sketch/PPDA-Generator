@@ -12,13 +12,13 @@ export function fragmentos(t: Texto): string | Array<string | Nodo> {
   return partes.map((p, i) => (i % 2 === 1 ? { text: p, bold: true } : p)).filter((p) => p !== '');
 }
 
-const lineasTabla = (oscura: boolean) => ({
+const lineasTabla = (oscura: boolean, filaCab = 0) => ({
   hLineWidth: (i: number, nodo: { table: { body: unknown[] } }) => (i === 0 || i === nodo.table.body.length ? 0.75 : 0.5),
   vLineWidth: (i: number, nodo: { table: { widths: unknown[] } }) => (i === 0 || i === nodo.table.widths.length ? 0.75 : oscura ? 0.5 : 0),
   hLineColor: () => COLOR.borde,
   vLineColor: (i: number, nodo: { table: { widths: unknown[] } }) => (oscura && i > 0 && i < nodo.table.widths.length ? COLOR.texto : COLOR.borde),
   paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4,
-  fillColor: (fila: number) => (fila === 0 ? (oscura ? COLOR.marino : COLOR.cabecera) : null),
+  fillColor: (fila: number) => (fila === filaCab ? (oscura ? COLOR.marino : COLOR.cabecera) : null),
 });
 
 const esCelda = (c: Texto | Celda): c is Celda => typeof c !== 'string';
@@ -64,9 +64,10 @@ export function tabla(b: Extract<BloqueDoc, { k: 'tabla' }>): Nodo[] {
   const n = b.cab.length;
   const cab = b.cab.map((c, i) => ({ text: c.toUpperCase(), bold: true, color: b.cabOscura ? COLOR.blanco : COLOR.gris, fontSize: TAM.cabTabla, alignment: b.alinear?.[i] ?? 'left' }));
   const nodo: Nodo = {
-    margin: [0, 2, 0, b.pie ? 2 : 8],
-    table: { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: anchosSeguros(b.cab, b.anchos ?? Array(n).fill('*')), body: [cab, ...b.filas.map((f) => filaTabla(f, n, b.alinear))] },
-    layout: lineasTabla(!!b.cabOscura),
+    margin: [0, 2, 0, b.pie ? 2 : b.banda ? 4 : 8],
+    ...(b.filas.length <= 8 ? { unbreakable: true } : {}), // una tabla corta no se parte entre dos páginas
+    table: { headerRows: b.banda ? 2 : 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: anchosSeguros(b.cab, b.anchos ?? Array(n).fill('*')), body: [...(b.banda ? [[{ ...celda(b.banda, 0, undefined), colSpan: n }, ...Array.from({ length: n - 1 }, () => ({}))]] : []), cab, ...b.filas.map((f) => filaTabla(f, n, b.alinear))] },
+    layout: lineasTabla(!!b.cabOscura, b.banda ? 1 : 0),
   };
   return [nodo, ...(b.pie ? [{ text: fragmentos(b.pie), fontSize: TAM.nota, color: COLOR.gris, margin: [0, 0, 0, 8] }] : [])];
 }

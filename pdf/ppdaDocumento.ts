@@ -4,7 +4,7 @@ import { COLOR, CORPORATIVO, FUENTE, MM, PAGINA, TAM } from './theme.ts';
 import { bloques, fragmentos, tabla } from './render.ts';
 import { LEY, TITULO_DOCUMENTO, numeroAnexo } from './ppdaDatos.ts';
 import type { ModeloPpda } from './ppdaDatos.ts';
-import type { AnexoDoc } from './tipos.ts';
+import type { AnexoDoc, BloqueDoc } from './tipos.ts';
 
 type Nodo = Record<string, unknown>;
 
@@ -54,11 +54,18 @@ export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, u
   const { ancho, alto, margen } = PAGINA;
     const control = [...h1('Control de versiones y confidencialidad', false, false), ...bloques(m.control)];
   const indice: Nodo[] = [
-    ...h1('Índice', true, false),
+    { text: '', margin: [0, 8, 0, 0] }, ...h1('Índice', false, false),
     { toc: { numberStyle: { fontSize: TAM.cuerpo, color: COLOR.texto2, bold: true } }, fontSize: TAM.cuerpo, margin: [0, 0, 0, 4] },
   ];
-  const secciones = m.secciones.flatMap((s) => [...h1(s.id ? `${s.id}. ${s.titulo}` : s.titulo), ...bloques(s.bloques)]);
-  const anexos = m.anexos.flatMap((a, i) => [...h1(`Anexo ${numeroAnexo(i)} · ${a.titulo}`), ...cabeceraAnexo(a), ...bloques(a.bloques)]);
+  // El título de cada sección va siempre junto con sus primeros bloques (texto introductorio y primera tabla corta, ficha o caja): nunca queda solo al pie de la página
+  const conTitulo = (titulo: string, saltar: boolean, bs: BloqueDoc[], previos: Nodo[] = []): Nodo[] => {
+    let n = 0; while (n < bs.length && (bs[n].k === 'p' || bs[n].k === 'h2' || bs[n].k === 'nota')) n++;
+    const sust = bs[n]; const larga = !!sust && ((sust.k === 'tabla' && sust.filas.length > 8) || sust.k === 'lista');
+    const cabeza = bs.slice(0, larga || !sust ? n : n + 1);
+    return [{ ...(saltar ? { pageBreak: 'before' } : {}), unbreakable: true, stack: [...h1(titulo, false), ...previos, ...bloques(cabeza)] }, ...bloques(bs.slice(cabeza.length))];
+  };
+  const secciones = m.secciones.flatMap((s) => conTitulo(s.id ? `${s.id}. ${s.titulo}` : s.titulo, s.id === '5', s.bloques));
+  const anexos = m.anexos.flatMap((a, i) => conTitulo(`Anexo ${numeroAnexo(i)} · ${a.titulo}`, true, a.bloques, cabeceraAnexo(a)));
 
   return {
     pageSize: 'A4',
@@ -90,8 +97,8 @@ export function definicionPpda(m: ModeloPpda, r: RecursosPpda): Record<string, u
         ] },
       ] },
     ]),
-    // Un subtítulo nunca queda solo al pie de página: si no le sigue nada en la misma página, pasa a la siguiente
-    pageBreakBefore: (nodo: { headlineLevel?: number; pageNumbers?: number[] }, siguientes: Array<{ table?: unknown; pageNumbers?: number[] }>) => nodo.headlineLevel !== undefined && nodo.headlineLevel >= 2 && (siguientes.length === 0 || (!!siguientes[0].table && !!nodo.pageNumbers?.length && !!siguientes[0].pageNumbers?.length && siguientes[0].pageNumbers[0] !== nodo.pageNumbers[0])),
+    // Un título o subtítulo nunca queda solo al pie de página: si lo que le sigue empieza en la página siguiente, pasa con ello
+    pageBreakBefore: (nodo: { headlineLevel?: number; pageNumbers?: number[] }, siguientes: Array<{ pageNumbers?: number[] }>) => nodo.headlineLevel !== undefined && (siguientes.length === 0 || (!!nodo.pageNumbers?.length && !!siguientes[0].pageNumbers?.length && siguientes[0].pageNumbers[0] !== nodo.pageNumbers[0])),
     content: [...portada(m), ...control, ...indice, ...secciones, ...anexos],
   };
 }

@@ -25,7 +25,7 @@ const esCelda = (c: Texto | Celda): c is Celda => typeof c !== 'string';
 
 function celda(c: Texto | Celda, i: number, alinear: string | undefined): Nodo {
   const x: Celda = esCelda(c) ? c : { texto: c };
-  const base: Nodo = { text: fragmentos(x.estilo === 'grupo' ? x.texto.toUpperCase() : x.texto), fontSize: TAM.tabla, alignment: x.alinear ?? alinear ?? 'left', ...(x.fondo ? { fillColor: x.fondo } : {}), ...(x.color ? { color: x.color } : {}) };
+  const base: Nodo = { text: fragmentos(x.texto), fontSize: TAM.tabla, alignment: x.alinear ?? alinear ?? 'left', ...(x.fondo ? { fillColor: x.fondo } : {}), ...(x.color ? { color: x.color } : {}) };
   switch (x.estilo) {
     case 'p1': case 'p2': case 'p3': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR[x.estilo].texto };
     case 'nivel': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.texto };

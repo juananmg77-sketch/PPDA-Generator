@@ -27,9 +27,9 @@ function celda(c: Texto | Celda, i: number, alinear: string | undefined): Nodo {
   const x: Celda = esCelda(c) ? c : { texto: c };
   const base: Nodo = { text: fragmentos(x.estilo === 'grupo' ? x.texto.toUpperCase() : x.texto), fontSize: TAM.tabla, alignment: x.alinear ?? alinear ?? 'left', ...(x.fondo ? { fillColor: x.fondo } : {}), ...(x.color ? { color: x.color } : {}) };
   switch (x.estilo) {
-    case 'p1': case 'p2': case 'p3': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.marino };
+    case 'p1': case 'p2': case 'p3': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR[x.estilo].texto };
     case 'nivel': return { ...base, bold: true, alignment: 'center', color: x.color ?? COLOR.texto };
-    case 'grupo': return { ...base, bold: true, color: COLOR.blanco, fillColor: COLOR.marca, fontSize: 8.5, characterSpacing: 0.8, margin: [0, 2, 0, 2] };
+    case 'grupo': return { ...base, bold: true, color: x.color ?? COLOR.blanco, fillColor: x.fondo ?? COLOR.marca, fontSize: 8.5, characterSpacing: 0.8, margin: [0, 2, 0, 2] };
     case 'gris': return { ...base, color: x.color ?? COLOR.gris2 };
     case 'negrita': return { ...base, bold: true, color: x.color ?? COLOR.texto2 };
     default: return base;

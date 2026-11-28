@@ -20,9 +20,9 @@ export const COLOR = {
   verdeFila: '#ECFDF5', // fila de jerarquía destacada (emerald-50)
   verdeTexto: '#047857',// texto de jerarquía destacado (emerald-700)
   // Prioridades y estados (fondo / texto)
-  p1: { fondo: '#FEF2F2', texto: '#B91C1C' },  // red-50: fila de prioridad 1
-  p2: { fondo: '#FEF9C3', texto: '#A16207' },
-  p3: { fondo: '#ECFDF5', texto: '#047857' },
+  p1: { fondo: '#FEF2F2', texto: '#DC2626' },  // red-600, como en el asistente
+  p2: { fondo: '#FFF7ED', texto: '#F97316' },  // orange-500, como en el asistente
+  p3: { fondo: '#F8FAFC', texto: '#64748B' },
 } as const;
 
 export const FUENTE = { familia: 'Montserrat', normal: 'Montserrat-Regular.ttf', negrita: 'Montserrat-SemiBold.ttf' } as const;

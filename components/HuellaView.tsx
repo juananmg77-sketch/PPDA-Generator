@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mail, Copy, ArrowLeft, Building2, FileText, ListChecks, BarChart3, Upload, Plus, Trash2, AlertTriangle, CheckCircle2, XCircle, Loader2, Eye, Pencil, Lock, Unlock, LayoutDashboard, Settings, ChevronRight, FileCheck, Download, Gauge, Printer, Search, Database, X, Zap, Flame, Fuel } from 'lucide-react';
+import { Mail, Users, Copy, ArrowLeft, Building2, FileText, ListChecks, BarChart3, Upload, Plus, Trash2, AlertTriangle, CheckCircle2, XCircle, Loader2, Eye, Pencil, Lock, Unlock, LayoutDashboard, Settings, ChevronRight, FileCheck, Download, Gauge, Printer, Search, Database, X, Zap, Flame, Fuel } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { NOMBRES_MES, agruparPorTipoYContador, mesFacturacion, mesesTocados, repartirPorMes } from '../huella/mensual';
 import { OPERACIONES, agruparPorKg, incluirPorDefecto } from '../huella/extintores';
@@ -125,6 +125,7 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
   const abierto = inv?.estado === 'borrador';
   const falla = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
+  const [asignando, setAsignando] = useState<Organizacion | null>(null);
   const cargarBiblioteca = useCallback(() => { huellaService.biblioteca().then(setBiblio).catch(falla); huellaService.organizaciones().then(setOrgs).catch(falla); }, []); // eslint-disable-line
   useEffect(() => { cargarBiblioteca(); }, [cargarBiblioteca]);
   const abrir = (oId: string, iId: string) => { setInvInicial(iId); setOrgId(oId); if (oId === orgId) setInvId(iId); setTab('resumen'); setVista('calculo'); };
@@ -227,8 +228,9 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
     return (
       <div className="min-h-screen bg-slate-100 font-sans">
         {error && <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] max-w-xl flex items-start gap-2 bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm shadow-lg" role="alert"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span className="flex-1">{error}</span><button onClick={() => setError('')} aria-label="Cerrar"><XCircle size={16} /></button></div>}
-        <BibliotecaHuella filas={biblio} esConsultor={esConsultor} onAbrir={abrir} onNuevo={() => setNuevoCalculo(true)} onCerrar={onBack}
+        <BibliotecaHuella filas={biblio} esConsultor={esConsultor} onAbrir={abrir} onNuevo={() => setNuevoCalculo(true)} onCerrar={onBack} onAsignar={(f) => setAsignando(f.organizacion)}
           onBorrar={async (f) => { try { await huellaService.borrarInventario(f.inventario.id); cargarBiblioteca(); } catch (e) { falla(e); } }} />
+        {asignando && <AsignarConsultores org={asignando} onCerrar={() => setAsignando(null)} falla={falla} onGuardado={() => { setAsignando(null); cargarBiblioteca(); }} />}
         {nuevoCalculo && <NuevoCalculo orgs={orgs} usuario={currentUser} onCerrar={() => setNuevoCalculo(false)} falla={falla} onCreado={(oId, iId) => { setNuevoCalculo(false); cargarBiblioteca(); abrir(oId, iId); }} />}
       </div>
     );
@@ -372,9 +374,50 @@ const ESTADO_CALCULO: Record<string, { texto: string; chip: string; avatar: stri
 const corto = (email?: string | null) => (email ? email.split('@')[0] : '—');
 const fechaCorta = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—');
 
+/** Ventana para asignar consultores a una organización: los asignados la ven y la editan sin más pasos. */
+const AsignarConsultores: React.FC<{ org: Organizacion; onCerrar: () => void; onGuardado: () => void; falla: (e: unknown) => void }> = ({ org, onCerrar, onGuardado, falla }) => {
+  const [lista, setLista] = useState<Array<{ email: string; full_name: string | null }> | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set((org.consultores_emails ?? []).filter((e) => e !== org.consultor_email)));
+  const [q, setQ] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => { huellaService.consultoresDisponibles().then(setLista).catch(falla); }, []); // eslint-disable-line
+  const norm = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const visibles = (lista ?? []).filter((c) => c.email !== org.consultor_email && (!q.trim() || norm(`${c.full_name ?? ''} ${c.email}`).includes(norm(q.trim()))));
+  const guardar = async () => { setGuardando(true); try { await huellaService.asignarConsultores(org.id, Array.from(sel)); onGuardado(); } catch (e) { falla(e); } finally { setGuardando(false); } };
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+      <div className="no-glass bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden border border-slate-200" role="dialog" aria-label="Asignar consultores">
+        <div className="px-5 py-4 flex items-center justify-between" style={{ background: '#00093D' }}>
+          <div><h3 className="text-base font-semibold text-white leading-none">Asignar consultores</h3><p className="text-xs text-white/60 mt-1 truncate">{org.nombre}</p></div>
+          <button onClick={onCerrar} className="p-1.5 text-white/60 hover:text-white hover:bg-white/10 rounded-lg" aria-label="Cerrar"><X size={18} /></button>
+        </div>
+        <div className="px-5 py-3 border-b border-slate-200 bg-slate-50">
+          <p className="text-xs text-slate-600 mb-2">Los consultores que marque verán esta organización y todos sus cálculos, y podrán editarlos.</p>
+          <p className="text-[11px] text-slate-500 mb-2">Consultor principal: <strong>{org.consultor_email ?? '—'}</strong></p>
+          <input className={input} placeholder="Buscar consultor…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar consultor" />
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          {lista === null ? <p className="p-8 text-center text-sm text-slate-500"><Loader2 size={16} className="inline animate-spin mr-2" />Cargando consultores…</p>
+            : visibles.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">Ningún consultor coincide.</p>
+            : visibles.map((c) => (
+              <label key={c.email} className="flex items-center gap-3 px-5 py-2.5 border-b border-slate-100 hover:bg-slate-50 cursor-pointer">
+                <input type="checkbox" checked={sel.has(c.email)} onChange={(e) => setSel((p) => { const n = new Set(p); if (e.target.checked) n.add(c.email); else n.delete(c.email); return n; })} />
+                <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800 truncate">{c.full_name || corto(c.email)}</span><span className="block text-[11px] text-slate-500 truncate">{c.email}</span></span>
+              </label>
+            ))}
+        </div>
+        <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+          <span className="text-xs text-slate-600">{sel.size} consultor{sel.size === 1 ? '' : 'es'} asignado{sel.size === 1 ? '' : 's'}</span>
+          <div className="flex gap-2"><button className={btnS} onClick={onCerrar}>Cancelar</button><button className={btnP} disabled={guardando || lista === null} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button></div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const BibliotecaHuella: React.FC<{
-  filas: FilaBiblioteca[] | null; esConsultor: boolean; onAbrir: (orgId: string, invId: string) => void; onNuevo: () => void; onCerrar: () => void; onBorrar: (f: FilaBiblioteca) => void;
-}> = ({ filas, esConsultor, onAbrir, onNuevo, onCerrar, onBorrar }) => {
+  filas: FilaBiblioteca[] | null; esConsultor: boolean; onAbrir: (orgId: string, invId: string) => void; onNuevo: () => void; onCerrar: () => void; onBorrar: (f: FilaBiblioteca) => void; onAsignar: (f: FilaBiblioteca) => void;
+}> = ({ filas, esConsultor, onAbrir, onNuevo, onCerrar, onBorrar, onAsignar }) => {
   const [q, setQ] = useState('');
   const [consultor, setConsultor] = useState('');
   const norm = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -408,7 +451,7 @@ const BibliotecaHuella: React.FC<{
           <select className={`${input.replace('w-full', '')} w-52 shrink-0`} value={consultor} onChange={(e) => setConsultor(e.target.value)} aria-label="Filtrar por consultor"><option value="">Todos los consultores</option>{consultores.map((c) => <option key={c} value={c}>{c}</option>)}</select>
         </div>
 
-        <div className="grid grid-cols-[1fr_130px_90px_80px] gap-2 px-6 py-2 text-[11px] font-bold tracking-wide text-slate-600 border-b border-slate-200 bg-slate-50 flex-shrink-0">
+        <div className="grid grid-cols-[1fr_150px_90px_100px] gap-2 px-6 py-2 text-[11px] font-bold tracking-wide text-slate-600 border-b border-slate-200 bg-slate-50 flex-shrink-0">
           <span>CÁLCULO</span><span>CONSULTOR</span><span>MODIFICADO</span><span className="text-right">ACCIONES</span>
         </div>
         <div className="flex-1 overflow-y-auto">
@@ -422,7 +465,7 @@ const BibliotecaHuella: React.FC<{
             ) : visibles.map((f) => {
               const e = ESTADO_CALCULO[f.inventario.estado] ?? ESTADO_CALCULO.borrador;
               return (
-                <div key={f.inventario.id} className="grid grid-cols-[1fr_130px_90px_80px] gap-2 items-center px-6 py-3 border-b border-slate-100 hover:bg-green-50/60 cursor-pointer" onClick={() => onAbrir(f.organizacion.id, f.inventario.id)}
+                <div key={f.inventario.id} className="grid grid-cols-[1fr_150px_90px_100px] gap-2 items-center px-6 py-3 border-b border-slate-100 hover:bg-green-50/60 cursor-pointer" onClick={() => onAbrir(f.organizacion.id, f.inventario.id)}
                   role="button" tabIndex={0} onKeyDown={(ev) => { if (ev.key === 'Enter') onAbrir(f.organizacion.id, f.inventario.id); }}>
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-base font-bold shrink-0 ${e.avatar}`}>{f.organizacion.nombre.trim().charAt(0).toUpperCase()}</div>
@@ -435,9 +478,10 @@ const BibliotecaHuella: React.FC<{
                       </div>
                     </div>
                   </div>
-                  <span className="text-sm text-slate-700 truncate">{corto(f.organizacion.consultor_email)}</span>
+                  <span className="text-sm text-slate-700 truncate" title={[f.organizacion.consultor_email, ...(f.organizacion.consultores_emails ?? [])].filter(Boolean).join(', ')}>{corto(f.organizacion.consultor_email)}{(f.organizacion.consultores_emails ?? []).filter((e) => e !== f.organizacion.consultor_email).length > 0 && <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">+{(f.organizacion.consultores_emails ?? []).filter((e) => e !== f.organizacion.consultor_email).length}</span>}</span>
                   <span className="text-sm text-slate-700 tabular-nums">{fechaCorta(f.inventario.updated_at)}</span>
                   <div className="flex items-center justify-end gap-1" onClick={(ev) => ev.stopPropagation()}>
+                    {esConsultor && <button className="p-1.5 text-slate-500 hover:text-slate-900" aria-label={`Asignar consultores a ${f.organizacion.nombre}`} title="Asignar consultores" onClick={() => onAsignar(f)}><Users size={16} /></button>}
                     {esConsultor && f.inventario.estado === 'borrador' && (
                       <button className="p-1.5 text-slate-500 hover:text-red-600" aria-label={`Eliminar el cálculo ${f.organizacion.nombre} ${f.inventario.anio}`}
                         onClick={() => { if (confirm(`Va a eliminar el cálculo ${f.inventario.anio} de «${f.organizacion.nombre}» con todas sus facturas y datos. No se puede deshacer. ¿Continuar?`)) onBorrar(f); }}><Trash2 size={16} /></button>

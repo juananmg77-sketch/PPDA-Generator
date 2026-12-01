@@ -10,7 +10,7 @@ import type { ExtraccionFactura, Incidencia } from '../huella/extraccion';
 import type { Categoria, ConjuntoFactores, OrigenElectricidad } from '../huella/tipos';
 import type { HotelSuite } from '../huella/hotelesSuite';
 
-export interface Organizacion { id: string; /** Nombre comercial. */ nombre: string; /** Denominación legal. */ razon_social?: string | null; consolidacion_justificacion?: string | null; responsable_nombre?: string | null; responsable_cargo?: string | null; responsable_entidad?: string | null; responsable_email?: string | null; /** Año base de la organización (inventario vinculado o datos manuales). */ anio_base_def?: AnioBaseDef | null; /** Reglas de recálculo del año base (si no, las de por defecto). */ config_recalculo?: Partial<ConfigRecalculo> | null; /** Criterios de significancia propios de la organización (si no, los de por defecto). */ config_significancia?: Partial<CriteriosSignificancia> | null; cif?: string | null; direccion?: string | null; cnae?: string | null; iae?: string | null; criterio_consolidacion?: 'control_operativo' | 'control_financiero' | 'cuota_participacion' | null; consultor_email?: string | null; suite_cadena?: string | null }
+export interface Organizacion { id: string; /** Correos de los consultores asignados (además del principal); ven y editan la organización. */ consultores_emails?: string[] | null; /** Nombre comercial. */ nombre: string; /** Denominación legal. */ razon_social?: string | null; consolidacion_justificacion?: string | null; responsable_nombre?: string | null; responsable_cargo?: string | null; responsable_entidad?: string | null; responsable_email?: string | null; /** Año base de la organización (inventario vinculado o datos manuales). */ anio_base_def?: AnioBaseDef | null; /** Reglas de recálculo del año base (si no, las de por defecto). */ config_recalculo?: Partial<ConfigRecalculo> | null; /** Criterios de significancia propios de la organización (si no, los de por defecto). */ config_significancia?: Partial<CriteriosSignificancia> | null; cif?: string | null; direccion?: string | null; cnae?: string | null; iae?: string | null; criterio_consolidacion?: 'control_operativo' | 'control_financiero' | 'cuota_participacion' | null; consultor_email?: string | null; suite_cadena?: string | null }
 export interface Centro { id: string; organizacion_id: string; nombre: string; direccion?: string | null; municipio?: string | null; isla?: string | null; en_baleares: boolean; unidades_alojamiento?: number | null; latitud?: number | string | null; longitud?: number | string | null; suite_hotel_id?: string | null; suite_codigo?: string | null; suite_actualizado?: string | null }
 export interface CierreDatos {
   analisisVariacion?: string;
@@ -71,6 +71,16 @@ async function leerEnSegundoPlano<T>(nombre: string, path: string, extra: Record
 }
 
 export const huellaService = {
+  /** Consultores y administradores activos, para asignarlos a una organización. */
+  async consultoresDisponibles(): Promise<Array<{ email: string; full_name: string | null }>> {
+    return ok<Array<{ email: string; full_name: string | null }>>(await supabase.from('profiles').select('email, full_name').in('role', ['admin', 'consultor']).eq('active', true).order('full_name'));
+  },
+  /** Fija los consultores asignados de una organización (además del principal). Solo pueden hacerlo quienes la gestionan. */
+  async asignarConsultores(organizacionId: string, emails: string[]) {
+    const { data, error } = await supabase.from('hc_organizaciones').update({ consultores_emails: emails }).eq('id', organizacionId).select('id');
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error('No tiene permiso para asignar consultores a esta organización, o la base de datos todavía no admite varios consultores.');
+  },
   async organizaciones() { return ok<Organizacion[]>(await supabase.from('hc_organizaciones').select('*').eq('activa', true).order('nombre')); },
   async crearOrganizacion(o: Partial<Omit<Organizacion, 'id'>> & { nombre: string }) {
     const { data: u } = await supabase.auth.getUser();

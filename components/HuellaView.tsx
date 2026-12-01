@@ -126,6 +126,7 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
   const falla = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
   const [asignando, setAsignando] = useState<Organizacion | null>(null);
+  const [nuevoAnio, setNuevoAnio] = useState(false);
   const cargarBiblioteca = useCallback(() => { huellaService.biblioteca().then(setBiblio).catch(falla); huellaService.organizaciones().then(setOrgs).catch(falla); }, []); // eslint-disable-line
   useEffect(() => { cargarBiblioteca(); }, [cargarBiblioteca]);
   const abrir = (oId: string, iId: string) => { setInvInicial(iId); setOrgId(oId); if (oId === orgId) setInvId(iId); setTab('resumen'); setVista('calculo'); };
@@ -279,12 +280,16 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
               {esConsultor && <button className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900" onClick={() => setTab('ajustes')} title="Ajustes del cálculo" aria-label="Ajustes del cálculo"><Settings size={18} /></button>}
               {inv && (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800">Cálculo {inv.anio}</span>
+                  <select className="text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 cursor-pointer" value={inv.id} onChange={(e) => { setInvId(e.target.value); setTab('resumen'); }} aria-label="Año del cálculo">
+                    {[...invs].sort((a, b) => b.anio - a.anio).map((i) => <option key={i.id} value={i.id}>Cálculo {i.anio}{i.estado === 'borrador' ? ' · borrador' : ''}</option>)}
+                  </select>
+                  {esConsultor && <button className="flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white" onClick={() => setNuevoAnio(true)} title="Crear el cálculo de otro año para esta organización"><Plus size={13} /> Nuevo año</button>}
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-lg ${(ESTADO_CALCULO[inv.estado] ?? ESTADO_CALCULO.borrador).chip}`}>{(ESTADO_CALCULO[inv.estado] ?? ESTADO_CALCULO.borrador).texto}</span>
                 </div>
               )}
             </div>
           )}
+          {nuevoAnio && org && inv && <NuevoAnio org={org} invs={invs} invActual={inv} centrosActuales={invCentros} onCerrar={() => setNuevoAnio(false)} falla={falla} onCreado={(n) => { setNuevoAnio(false); setInvs((l) => [...l.filter((x) => x.id !== n.id), n].sort((a, b) => b.anio - a.anio)); setInvId(n.id); setTab('resumen'); cargarBiblioteca(); }} />}
           <div>
             {tab === 'ajustes' && <button className="mb-1 text-xs font-semibold text-slate-600 underline hover:text-slate-900" onClick={() => setTab('resumen')}>← Volver al resumen</button>}
             <h1 className="text-xl font-extrabold text-slate-900">{titulos[tab][0]}</h1>
@@ -373,6 +378,38 @@ const ESTADO_CALCULO: Record<string, { texto: string; chip: string; avatar: stri
 };
 const corto = (email?: string | null) => (email ? email.split('@')[0] : '—');
 const fechaCorta = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—');
+
+/** Crea el cálculo de otro año (siguiente, anterior o cualquiera) dentro de la organización abierta, sin pasar por la biblioteca. */
+const NuevoAnio: React.FC<{ org: Organizacion; invs: Inventario[]; invActual: Inventario; centrosActuales: InventarioCentro[]; onCerrar: () => void; onCreado: (i: Inventario) => void; falla: (e: unknown) => void }> = ({ org, invs, invActual, centrosActuales, onCerrar, onCreado, falla }) => {
+  const [anio, setAnio] = useState(Math.max(...invs.map((i) => i.anio)) + 1);
+  const [copiar, setCopiar] = useState(true);
+  const [creando, setCreando] = useState(false);
+  const existente = invs.find((i) => i.anio === anio);
+  const valido = Number.isInteger(anio) && anio >= 2007 && anio <= 2100;
+  const crear = async () => {
+    if (existente) { onCreado(existente); return; }
+    setCreando(true);
+    try {
+      const nuevo = await huellaService.crearInventario(org.id, anio);
+      // Los mismos centros de trabajo que el cálculo de partida (sin fechas ni notas del año anterior)
+      if (copiar) for (const c of centrosActuales) await huellaService.guardarInventarioCentro({ inventario_id: nuevo.id, centro_id: c.centro_id, indice_actividad: 1, plantilla_media: c.plantilla_media });
+      onCreado(nuevo);
+    } catch (e) { falla(e); setCreando(false); }
+  };
+  return (
+    <Modal titulo={`Nuevo año para ${org.nombre}`} onCerrar={onCerrar}>
+      <div className="space-y-4">
+        <p className="text-xs text-slate-600">Se crea un cálculo nuevo e independiente dentro de esta organización: sus propias facturas, factores y cierre. Puede ser un año posterior o anterior.</p>
+        <Campo etiqueta="Año del cálculo"><input type="number" className={`${input} w-32`} value={anio} min={2007} max={2100} onChange={(e) => setAnio(Number(e.target.value))} /></Campo>
+        {existente && <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2">Ya existe el cálculo {anio}: se abrirá ese en lugar de crear uno nuevo.</p>}
+        {!existente && centrosActuales.length > 0 && (
+          <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" className="mt-1" checked={copiar} onChange={(e) => setCopiar(e.target.checked)} /><span>Incluir los mismos centros de trabajo que el cálculo {invActual.anio} ({centrosActuales.length}). Podrá cambiarlos después.</span></label>
+        )}
+        <div className="flex justify-end gap-2"><button className={btnS} onClick={onCerrar}>Cancelar</button><button className={btnP} disabled={!valido || creando} onClick={crear}>{creando ? 'Creando…' : existente ? 'Abrir' : 'Crear cálculo'}</button></div>
+      </div>
+    </Modal>
+  );
+};
 
 /** Ventana para asignar consultores a una organización: los asignados la ven y la editan sin más pasos. */
 const AsignarConsultores: React.FC<{ org: Organizacion; onCerrar: () => void; onGuardado: () => void; falla: (e: unknown) => void }> = ({ org, onCerrar, onGuardado, falla }) => {

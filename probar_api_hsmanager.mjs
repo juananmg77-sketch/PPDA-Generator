@@ -28,7 +28,15 @@ const hoteles = login.json.data.filters?.hotels, suministros = login.json.data.f
 console.log('Hoteles:', JSON.stringify(hoteles?.values ?? hoteles, null, 1));
 console.log('Suministros:', JSON.stringify(suministros?.values ?? suministros, null, 1));
 
-const [hotel, anio, mes] = process.argv.slice(2);
+let [hotel, anio, mes] = process.argv.slice(2);
+// El hotel puede darse por nombre (p. ej. «lindner»): se busca entre los hoteles del cliente
+if (hotel && !/^\d+$/.test(hotel)) {
+  const v = hoteles?.values ?? [];
+  const lista = Array.isArray(v) ? v.map((x) => (typeof x === 'object' ? [String(x.id ?? x.value ?? x.key ?? ''), JSON.stringify(x)] : [String(x), String(x)])) : Object.entries(v).map(([k, n]) => [k, String(n)]);
+  const coinc = lista.filter(([, t]) => t.toLowerCase().includes(hotel.toLowerCase()));
+  if (coinc.length !== 1) { console.error(coinc.length ? `Varios hoteles coinciden con «${hotel}»: ${coinc.map(([k, t]) => `${k} (${t})`).join(', ')}` : `Ningún hotel coincide con «${hotel}».`); process.exit(3); }
+  console.log(`Hotel elegido: ${coinc[0][1]} (id ${coinc[0][0]})`); hotel = coinc[0][0];
+}
 if (hotel && anio && mes) {
   const r = await post('supply_programs', { 'data[Customer][hotel]': hotel, 'data[Customer][year]': anio, 'data[Customer][month]': mes });
   mkdirSync('_banco', { recursive: true });

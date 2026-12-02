@@ -1,6 +1,7 @@
 // Prueba de la API de consumos de HS Manager (documento «API HS Supply v3»).
 // Las credenciales NO se guardan en el código: se leen de variables de entorno.
 //
+//   node probar_api_hsmanager.mjs lindner 2026 10   (pregunta usuario y contraseña)
 //   HSM_USER='correo@cliente.com' HSM_PASS='…' node probar_api_hsmanager.mjs            → login + lista de hoteles y suministros
 //   HSM_USER=… HSM_PASS=… node probar_api_hsmanager.mjs <idHotel> <año> <mes>            → consumos y huella de ese mes
 //
@@ -8,8 +9,18 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 const BASE = (process.env.HSM_BASE || 'https://portal.hsconsulting.es').replace(/\/$/, '');
-const { HSM_USER, HSM_PASS } = process.env;
-if (!HSM_USER || !HSM_PASS) { console.error('Faltan HSM_USER y HSM_PASS en el entorno.'); process.exit(1); }
+// Si no están en el entorno, el propio script las pregunta (la contraseña no se muestra al escribirla)
+import readline from 'node:readline';
+function preguntar(texto, oculto) {
+  return new Promise((res) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    if (oculto) { rl._writeToOutput = (c) => { if (c.includes(texto)) rl.output.write(c); else if (/[\r\n]/.test(c)) rl.output.write(c); }; }
+    rl.question(texto, (r) => { rl.close(); res(r.trim()); });
+  });
+}
+const HSM_USER = process.env.HSM_USER || await preguntar('Usuario de HS Manager (correo): ', false);
+const HSM_PASS = process.env.HSM_PASS || await preguntar('Contraseña: ', true);
+if (!HSM_USER || !HSM_PASS) { console.error('Faltan usuario o contraseña.'); process.exit(1); }
 
 let cookies = [];
 const cabeceraCookie = () => cookies.map((c) => c.split(';')[0]).join('; ');

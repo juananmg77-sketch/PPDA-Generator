@@ -1,6 +1,7 @@
 // Plan de Circularidad (Ley 3/2022 Illes Balears) · HS GREEN. Biblioteca de planes guardados en la base (circ_planes) y un ejemplo de demostración que vive en el navegador (localStorage).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Building2, Settings, Gauge, ListChecks, ClipboardCheck, Scale, FileCheck, LayoutDashboard, Plus, Trash2, CheckCircle2, AlertTriangle, Printer, Download, RotateCcw, Lock, Unlock, TrendingUp, TrendingDown, Minus, Loader2, X } from 'lucide-react';
+import { ArrowLeft, Building2, Settings, Gauge, ListChecks, ClipboardCheck, Scale, FileCheck, LayoutDashboard, Plus, Trash2, CheckCircle2, AlertTriangle, Printer, Download, RotateCcw, Lock, Unlock, TrendingUp, TrendingDown, Minus, Loader2, X, CloudDownload } from 'lucide-react';
+import { ImportarHsManagerCircularidadModal } from './ImportarHsManagerCircularidadModal';
 import { AREAS, CATEGORIAS_HOTEL, INDICADORES, MEDIDAS, ORDEN_AREAS, REQUISITOS, tablaCamas } from '../circularidad/catalogo';
 import type { Area, CategoriaHotel, EstadoReq } from '../circularidad/catalogo';
 import { TRIMESTRES, camas, completitud, cumplimiento, evolucion, nombreArea, progresoAccion, progresoObjetivo, progresoPlan, progresoPorArea, resumenCumplimiento, valorIndicador, vacioSeg } from '../circularidad/plan';
@@ -361,6 +362,7 @@ const IndicadoresPanel: React.FC<{ plan: Plan; anio: number; cambiar: (f: (p: Pl
   const siguiente = anios[anios.length - 1] + 1;
   const dentroVigencia = siguiente <= plan.ficha.vigenciaHasta;
   const [vista, setVista] = useState<'datos' | 'evolucion'>('evolucion');
+  const [hsmAbierto, setHsmAbierto] = useState(false);
   const nuevoAnio = () => { cambiar((p) => ({ ...p, datos: { ...p.datos, [siguiente]: p.datos[siguiente] ?? {} } })); setAnio(siguiente); };
   const setDato = (campo: string, v: string) => cambiar((p) => ({ ...p, datos: { ...p.datos, [anio]: { ...(p.datos[anio] ?? {}), [campo]: v === '' ? undefined : Number(v) } } }));
   const comp = completitud(plan, anio);
@@ -380,7 +382,12 @@ const IndicadoresPanel: React.FC<{ plan: Plan; anio: number; cambiar: (f: (p: Pl
         ))}
         <button onClick={nuevoAnio} disabled={!dentroVigencia} title={dentroVigencia ? `Añadir ${siguiente} y entrar sus datos por área` : `El plan termina en ${plan.ficha.vigenciaHasta}: renueve el plan para seguir`}
           className="px-3 py-2 rounded-lg text-sm font-bold bg-green-50 text-green-800 border border-green-200 hover:bg-green-100 disabled:opacity-40 inline-flex items-center gap-1"><Plus size={15} /> {siguiente}</button>
+        <button onClick={() => setHsmAbierto(true)}
+          className="ml-auto px-3 py-2 rounded-lg text-xs font-bold bg-white text-blue-800 border border-blue-200 hover:bg-blue-50 inline-flex items-center gap-1.5 shadow-sm">
+          <CloudDownload size={14} /> Importar de HS Manager Pro
+        </button>
       </div>
+      {hsmAbierto && <ImportarHsManagerCircularidadModal plan={plan} anio={anio} cambiar={cambiar} onCerrar={() => setHsmAbierto(false)} />}
       <p className="text-xs text-slate-600">Introduzca los datos del año {anio}; el valor del indicador se calcula solo. El kg CO₂e por pernoctación procede del cálculo de Huella y los residuos de los pesajes del PPDA (conexión prevista; por ahora se introducen a mano).</p>
       {ORDEN_AREAS.map((a) => (
         <details key={a} className="no-glass bg-white rounded-2xl border border-slate-300 shadow-sm" open style={{ borderLeft: `4px solid ${AREAS[a].color}` }}>

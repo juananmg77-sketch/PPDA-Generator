@@ -8,6 +8,16 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        proxy: {
+          '/api': {
+            target: 'https://ppdagenerator.netlify.app',
+            changeOrigin: true,
+          },
+          '/.netlify/functions': {
+            target: 'https://ppdagenerator.netlify.app',
+            changeOrigin: true,
+          },
+        },
       },
       plugins: [react()],
       define: {

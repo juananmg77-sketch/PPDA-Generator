@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mail, Users, Copy, ArrowLeft, Building2, FileText, ListChecks, BarChart3, Upload, Plus, Trash2, AlertTriangle, CheckCircle2, XCircle, Loader2, Eye, Pencil, Lock, Unlock, LayoutDashboard, Settings, ChevronRight, FileCheck, Download, Gauge, Printer, Search, Database, X, Zap, Flame, Fuel } from 'lucide-react';
+import { Mail, Users, Copy, ArrowLeft, Building2, FileText, ListChecks, BarChart3, Upload, Plus, Trash2, AlertTriangle, CheckCircle2, XCircle, Loader2, Eye, Pencil, Lock, Unlock, LayoutDashboard, Settings, ChevronRight, FileCheck, Download, Gauge, Printer, Search, Database, X, Zap, Flame, Fuel, CloudDownload } from 'lucide-react';
+import { ImportarHsManagerModal } from './ImportarHsManagerModal';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { NOMBRES_MES, agruparPorTipoYContador, mesFacturacion, mesesTocados, repartirPorMes } from '../huella/mensual';
 import { OPERACIONES, agruparPorKg, incluirPorDefecto } from '../huella/extintores';
@@ -1847,7 +1848,7 @@ const TablaLineas: React.FC<{
 const PanelActividad: React.FC<{ inv: Inventario; abierto: boolean; centros: Centro[]; actividad: Actividad[]; docs: Documento[]; factores: ConjuntoFactores | null; onCambio: () => void; falla: (e: unknown) => void }> = ({ inv, abierto, centros, actividad, docs, factores, onCambio, falla }) => {
   const [centro, setCentro] = useState(''); const [cat, setCat] = useState<Categoria>('combustion_fija'); const [fuente, setFuente] = useState('');
   const [cantidad, setCantidad] = useState(''); const [origen, setOrigen] = useState<OrigenElectricidad>('red'); const [nota, setNota] = useState(''); const [contador, setContador] = useState('');
-  const [formAbierto, setFormAbierto] = useState(false); const [fCentro, setFCentro] = useState(''); const [fFuente, setFFuente] = useState(''); const [fContador, setFContador] = useState(''); const [metrica, setMetrica] = useState<'co2e' | 'consumo'>('co2e');
+  const [formAbierto, setFormAbierto] = useState(false); const [hsmAbierto, setHsmAbierto] = useState(false); const [fCentro, setFCentro] = useState(''); const [fFuente, setFFuente] = useState(''); const [fContador, setFContador] = useState(''); const [metrica, setMetrica] = useState<'co2e' | 'consumo'>('co2e');
   useEffect(() => { if (!centro && centros[0]) setCentro(centros[0].id); }, [centros, centro]);
   const opciones = opcionesFuente(factores, cat);
   const valido = centro && Number(cantidad) >= 0 && cantidad !== '' && (cat === 'electricidad' || fuente) && nota.trim().length > 3;
@@ -1886,11 +1887,19 @@ const PanelActividad: React.FC<{ inv: Inventario; abierto: boolean; centros: Cen
           </div>
         </Modal>
       )}
+      {hsmAbierto && abierto && (
+        <ImportarHsManagerModal inv={inv} centros={centros} factores={factores} onCerrar={() => setHsmAbierto(false)} onImportado={onCambio} />
+      )}
       <details className={`${card} group`} open>
         <summary className="cursor-pointer list-none flex items-center gap-3 mb-3">
           <ChevronRight size={15} className="transition-transform group-open:rotate-90 shrink-0" />
           <h2 className="flex-1 text-sm font-bold text-slate-800">Consumos confirmados ({filtradas.length}{filtradas.length !== actividad.length ? ` de ${actividad.length}` : ''})</h2>
-          {abierto && <button className={btnS} onClick={(e) => { e.preventDefault(); setFormAbierto(true); }}><Plus size={14} /> Añadir consumo a mano</button>}
+          {abierto && (
+            <div className="flex items-center gap-2">
+              <button className={btnS} onClick={(e) => { e.preventDefault(); setHsmAbierto(true); }}><CloudDownload size={14} /> Importar de HS Manager Pro</button>
+              <button className={btnS} onClick={(e) => { e.preventDefault(); setFormAbierto(true); }}><Plus size={14} /> Añadir consumo a mano</button>
+            </div>
+          )}
         </summary>
         {actividad.length === 0 ? <p className="text-sm text-slate-600">Aún no hay consumos. Suba facturas o añada un consumo a mano.</p> : !factores || !calculoAct ? <p className="text-sm text-slate-600"><Loader2 size={14} className="inline animate-spin mr-2" />Cargando factores de emisión…</p> : (
           <TablaLineas lineas={filtradas} resultados={calculoAct.resultados} factores={factores} centros={centros} docs={docs} inv={inv} abierto={abierto} onCambio={onCambio} falla={falla} />
@@ -1912,13 +1921,13 @@ const GraficoActividad: React.FC<{
   const m = consumoPosible ? metrica : 'co2e';
   const unidad = fFuente === 'Electricidad' ? 'kWh' : factores?.unidades[fFuente] ?? (factores?.pcaRefrigerantes[fFuente] !== undefined ? 'kg' : 'unidad del factor');
 
+  const limpiarNombreSerie = (s: string) => s.replace(/\s*\([^)]*\)\**/g, '').replace(/\*+$/, '').trim();
   const { datos, series, sinPeriodo, fuera } = useMemo(() => {
-    const series: string[] = [];
+    const totalesSerie: Record<string, number> = {};
     const datos = UN_MES.map((mes) => ({ mes } as Record<string, number | string>));
     let sinPeriodo = 0; let fuera = 0;
     for (const a of filtradas) {
-      const serie = a.fuente || 'Electricidad';
-      if (!series.includes(serie)) series.push(serie);
+      const serie = a.fuente ? limpiarNombreSerie(a.fuente) : 'Electricidad';
       let valor = Number(a.cantidad);
       if (m === 'co2e') {
         if (!factores) continue;
@@ -1930,8 +1939,12 @@ const GraficoActividad: React.FC<{
       const r = repartirPorMes(a.periodo_desde, a.periodo_hasta, valor, inv.anio, true);
       if (r.sinPeriodo) { sinPeriodo += 1; continue; }
       fuera += r.fueraDeAnio;
-      r.meses.forEach((v, i) => { datos[i][serie] = Number(datos[i][serie] ?? 0) + v; });
+      r.meses.forEach((v, i) => {
+        datos[i][serie] = Number(datos[i][serie] ?? 0) + v;
+        totalesSerie[serie] = (totalesSerie[serie] ?? 0) + v;
+      });
     }
+    const series = Object.keys(totalesSerie).sort((a, b) => (totalesSerie[b] ?? 0) - (totalesSerie[a] ?? 0));
     return { datos, series, sinPeriodo, fuera };
   }, [filtradas, factores, m, inv.anio]);
 
@@ -1980,28 +1993,71 @@ const GraficoActividad: React.FC<{
       </div>
       {actividad.length === 0 ? <p className="text-sm text-slate-600">Aún no hay datos de actividad para representar.</p>
         : !hayDatos ? <p className="text-sm text-slate-600">No hay datos con periodo para estos filtros.</p> : (
-        <div className="flex flex-col lg:flex-row gap-4 items-stretch">
-        <div className="flex-1 min-w-0" style={{ height: 280 }} role="img" aria-label={`Gráfico mensual de ${m === 'co2e' ? 'emisiones en toneladas de CO2 equivalente' : `consumo en ${unidad}`}`}>
-          <ResponsiveContainer>
-            <BarChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="mes" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => fmt(v)} width={56} />
-              <Tooltip formatter={(v: number) => `${fmt(v)} ${m === 'co2e' ? 't CO₂e' : unidad}`} />
-              {series.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
-              {series.map((sr, i) => <Bar key={sr} dataKey={sr} stackId="a" fill={COLORES[i % COLORES.length]} isAnimationActive={false} />)}
-            </BarChart>
-          </ResponsiveContainer>
+        <div className={compacto ? 'space-y-2.5' : 'flex flex-col lg:flex-row gap-4 items-stretch'}>
+        {compacto && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-200 px-3 py-2 text-xs" style={{ background: '#F4F7FA' }}>
+            <span className="font-bold text-slate-900 tabular-nums">
+              {totales.t.toLocaleString('es-ES', { maximumFractionDigits: 2 })} <span className="font-normal text-slate-500">t CO₂e</span>
+            </span>
+            <span className="text-slate-300">|</span>
+            {totales.cons.map((x) => {
+              const nombreLimpio = limpiarNombreSerie(x.f);
+              const idxColor = series.indexOf(nombreLimpio);
+              return (
+                <span key={x.f} className="inline-flex items-center gap-1.5 text-[11px] text-slate-700">
+                  {idxColor >= 0 && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: COLORES[idxColor % COLORES.length] }} />}
+                  <span>{nombreLimpio}:</span>
+                  <strong className="tabular-nums text-slate-900">{x.v.toLocaleString('es-ES', { maximumFractionDigits: 0 })}</strong>
+                  <span className="text-[10px] text-slate-500">{x.u}</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div style={{ height: compacto ? 215 : 265 }} role="img" aria-label={`Gráfico mensual de ${m === 'co2e' ? 'emisiones en toneladas de CO2 equivalente' : `consumo en ${unidad}`}`}>
+            <ResponsiveContainer>
+              <BarChart data={datos} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="mes" tick={{ fontSize: 10 }} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v: number) => fmt(v)} width={38} />
+                <Tooltip formatter={(v: number) => `${fmt(v)} ${m === 'co2e' ? 't CO₂e' : unidad}`} />
+                {series.map((sr, i) => <Bar key={sr} dataKey={sr} stackId="a" fill={COLORES[i % COLORES.length]} isAnimationActive={false} />)}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          {!compacto && series.length > 1 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] text-slate-600">
+              {series.map((sr, i) => (
+                <span key={sr} className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: COLORES[i % COLORES.length] }} />
+                  <span>{sr}</span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
-        <aside className="lg:w-56 shrink-0 rounded-xl border border-slate-200 p-3 self-stretch" style={{ background: '#F4F7FA' }} aria-label="Totales del gráfico">
+        {!compacto && (
+        <aside className="lg:w-52 shrink-0 rounded-xl border border-slate-200 p-3 self-stretch" style={{ background: '#F4F7FA' }} aria-label="Totales del gráfico">
           <p className="text-[11px] font-semibold text-slate-600">Total emitido {inv.anio}</p>
           <p className="text-2xl font-bold text-slate-900 tabular-nums leading-tight">{totales.t.toLocaleString('es-ES', { maximumFractionDigits: 2 })}<span className="text-xs font-semibold text-slate-500 ml-1">t CO₂e</span></p>
           <p className="text-[11px] font-semibold text-slate-600 mt-3 mb-1">Consumo total</p>
-          <ul className="space-y-1 max-h-40 overflow-auto">{totales.cons.map((x) => (
-            <li key={x.f} className="text-xs flex items-baseline justify-between gap-2"><span className="truncate text-slate-700">{x.f}</span><span className="tabular-nums font-semibold text-slate-900 whitespace-nowrap">{x.v.toLocaleString('es-ES', { maximumFractionDigits: 0 })} <span className="text-[10px] font-normal text-slate-500">{x.u}</span></span></li>
-          ))}</ul>
+          <ul className="space-y-1 max-h-40 overflow-auto">{totales.cons.map((x) => {
+            const nombreLimpio = limpiarNombreSerie(x.f);
+            const idxColor = series.indexOf(nombreLimpio);
+            return (
+              <li key={x.f} className="text-xs flex items-baseline justify-between gap-2">
+                <span className="truncate text-slate-700 inline-flex items-center gap-1.5 min-w-0">
+                  {idxColor >= 0 && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: COLORES[idxColor % COLORES.length] }} />}
+                  <span className="truncate">{nombreLimpio}</span>
+                </span>
+                <span className="tabular-nums font-semibold text-slate-900 whitespace-nowrap">{x.v.toLocaleString('es-ES', { maximumFractionDigits: 0 })} <span className="text-[10px] font-normal text-slate-500">{x.u}</span></span>
+              </li>
+            );
+          })}</ul>
           {(fCentro || fFuente || fContador) && <p className="text-[10px] text-slate-500 mt-2">Según los filtros elegidos.</p>}
         </aside>
+        )}
         </div>
       )}
       {(sinPeriodo > 0 || fuera > 0.5) && (
@@ -2285,13 +2341,92 @@ const TarjetaAnioBase: React.FC<{ ab: ReturnType<typeof useAnioBase>; anio: numb
   if (!actual) return null;
   const cmp = compararAnios(base, anterior, actual, Object.fromEntries(CATEGORIAS_ISO.map((c) => [c.n, c.resumen])));
   const pc = (v: number | null) => (v == null ? '—' : `${fmtOpc(v, 'porcentaje', { signo: true })} %`);
+
+  // Series cronológicas deduplicadas por año para el gráfico comparativo
+  const aniosMap = new Map<number, ResumenAnio>();
+  if (base) aniosMap.set(base.anio, base);
+  if (anterior) aniosMap.set(anterior.anio, anterior);
+  aniosMap.set(actual.anio, actual);
+  const serieAnios = [...aniosMap.values()].sort((a, b) => a.anio - b.anio);
+  const datosGrafico = [
+    {
+      concepto: 'Alcance 1',
+      ...Object.fromEntries(serieAnios.map((r) => [String(r.anio), Math.round((r.porCategoria[1] ?? 0) * 100) / 100])),
+    },
+    {
+      concepto: 'Alcance 2',
+      ...Object.fromEntries(serieAnios.map((r) => [String(r.anio), Math.round((r.porCategoria[2] ?? 0) * 100) / 100])),
+    },
+    {
+      concepto: 'Total',
+      ...Object.fromEntries(serieAnios.map((r) => [String(r.anio), Math.round(r.total * 100) / 100])),
+    },
+  ];
+  const coloresAnio = ['#94a3b8', '#022ADA', '#00BF46'];
+  const varPct = (act: number, ref?: number) => (ref && ref > 0 ? ((act - ref) / ref) * 100 : null);
+  const varTotalBase = varPct(actual.total, base?.total);
+  const varA1Base = varPct(actual.porCategoria[1] ?? 0, base?.porCategoria[1]);
+  const varA2Base = varPct(actual.porCategoria[2] ?? 0, base?.porCategoria[2]);
+
   return (
     <details className={`${card} group`} open>
-      <summary className="cursor-pointer text-sm font-bold text-slate-800 flex items-center gap-2"><ChevronRight size={15} className="transition-transform group-open:rotate-90" /> Año base y comparación</summary>
+      <summary className="cursor-pointer text-sm font-bold text-slate-800 flex items-center gap-2">
+        <ChevronRight size={15} className="transition-transform group-open:rotate-90" />
+        <span className="flex-1">Año base y comparación</span>
+        {varTotalBase != null && (
+          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full tabular-nums ${varTotalBase <= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+            {fmtOpc(varTotalBase, 'porcentaje', { signo: true })} % vs {base?.anio}
+          </span>
+        )}
+      </summary>
       {!base ? <p className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2 mt-2">{def ? `El año base (${def.anio}) no tiene datos en el sistema.` : 'No existe inventario del año base: la organización no ha definido su año base (Ajustes).'}</p> : (
         <div className="mt-2 text-xs text-slate-700 grid md:grid-cols-4 gap-2">
           <p><span className="font-semibold">Año base:</span> {base.anio}</p><p><span className="font-semibold">Total:</span> {fmtOpc(base.total, 'tCO2e')} t CO₂e</p>
           <p><span className="font-semibold">Cat. 1 / Cat. 2:</span> {fmtOpc(base.porCategoria[1] ?? 0, 'tCO2e')} / {fmtOpc(base.porCategoria[2] ?? 0, 'tCO2e')} t</p><p><span className="font-semibold">Factores:</span> {base.factoresId ?? '—'}</p>
+        </div>
+      )}
+      {serieAnios.length > 1 && (
+        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-slate-700">Comparativa de emisiones ({serieAnios.map((r) => r.anio).join(' vs ')}, t CO₂e)</p>
+            <div className="flex items-center gap-3 text-[11px] text-slate-600">
+              {serieAnios.map((r, i) => (
+                <span key={r.anio} className="inline-flex items-center gap-1.5 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-sm" style={{ background: coloresAnio[i % coloresAnio.length] }} />
+                  {r.anio}{base && r.anio === base.anio ? ' (base)' : ''}
+                </span>
+              ))}
+            </div>
+          </div>
+          {base && (
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              {[
+                ['Var. Alcance 1', varA1Base],
+                ['Var. Alcance 2', varA2Base],
+                ['Var. Total', varTotalBase],
+              ].map(([lbl, v]) => (
+                <div key={lbl as string} className="rounded-lg bg-white border border-slate-200 px-2.5 py-1.5 flex items-baseline justify-between gap-2">
+                  <span className="text-[11px] text-slate-600">{lbl as string}</span>
+                  <span className={`font-bold tabular-nums ${v == null ? 'text-slate-400' : (v as number) <= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                    {pc(v as number | null)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ width: '100%', height: 210 }} role="img" aria-label="Gráfico comparativo de emisiones respecto al año base">
+            <ResponsiveContainer>
+              <BarChart data={datosGrafico} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="concepto" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} width={44} tickFormatter={(v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 0 })} />
+                <Tooltip formatter={(v: number) => `${v.toLocaleString('es-ES', { maximumFractionDigits: 2 })} t CO₂e`} />
+                {serieAnios.map((r, i) => (
+                  <Bar key={r.anio} dataKey={String(r.anio)} name={String(r.anio)} fill={coloresAnio[i % coloresAnio.length]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       )}
       <div className="overflow-x-auto mt-3"><table className="w-full text-xs">
@@ -3337,11 +3472,84 @@ const PanelResultados: React.FC<{ org: Organizacion; invs: Inventario[]; inv: In
         </div>
       )}
 
+      {(() => {
+        const directasCat: Array<{ nombre: string; kg: number; color: string }> = [
+          { nombre: 'Combustión fija (calderas, gas, gasóleo…)', kg: resultados.filter((r) => r.linea.categoria === 'combustion_fija').reduce((s, r) => s + r.kgCO2e, 0), color: '#022ADA' },
+          { nombre: 'Combustión móvil (vehículos y flota)', kg: resultados.filter((r) => r.linea.categoria === 'combustion_movil').reduce((s, r) => s + r.kgCO2e, 0), color: '#EA980F' },
+          { nombre: 'Emisiones fugitivas (gases refrigerantes)', kg: resultados.filter((r) => r.linea.categoria === 'fugitiva').reduce((s, r) => s + r.kgCO2e, 0), color: '#C234D6' },
+        ];
+        const totalDir = totales.kgCO2eAlcance1;
+        return (
+          <div className={card}>
+            <div className="flex items-baseline justify-between gap-2 mb-3">
+              <h3 className="text-sm font-bold text-slate-800">Emisiones directas por categoría (Alcance 1)</h3>
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">Total Alcance 1: {t(totalDir)} t CO₂e</span>
+            </div>
+            <div className="space-y-2.5">
+              {directasCat.map((c) => {
+                const pct = totalDir > 0 ? (c.kg / totalDir) * 100 : 0;
+                return (
+                  <div key={c.nombre}>
+                    <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
+                      <span className="font-semibold text-slate-700">{c.nombre}</span>
+                      <span className="tabular-nums text-slate-800 font-bold">{t(c.kg)} t <span className="font-normal text-slate-500">({pct.toLocaleString('es-ES', { maximumFractionDigits: 1 })} %)</span></span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(pct, c.kg > 0 ? 2 : 0)}%`, background: c.color }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      <ResultadosAnioBase org={org} inv={inv} invs={invs} centros={centros} invCentros={invCentros} actividad={actividad} factores={factores} />
+
       <div className="grid md:grid-cols-2 gap-4">
         <div className={card}>
-          <h3 className="text-sm font-bold text-slate-800 mb-2">Emisiones directas por gas (categoría 1, t CO₂e)</h3>
-          <Tabla filas={resultadosIso(resultados, factores, [], totales).gases.map((x): [string, number] => [x.grupo, x.toneladasCO2e * 1000])} />
-          <p className="text-[11px] text-slate-500 mt-1">La electricidad es categoría 2 y no entra en esta tabla.</p>
+          <h3 className="text-sm font-bold text-slate-800 mb-3">Emisiones directas por tipo de gas (categoría 1, t CO₂e)</h3>
+          {(() => {
+            const gases = resultadosIso(resultados, factores, [], totales).gases;
+            const totalGases = gases.reduce((s, g) => s + g.toneladasCO2e, 0);
+            const coloresGas: Record<string, string> = { 'CO₂': '#022ADA', 'CH₄': '#EA980F', 'N₂O': '#24CBF5', 'HFC': '#C234D6', 'PFC': '#F9416D', 'SF₆': '#64748b' };
+            const gasesConValor = gases.filter((g) => g.toneladasCO2e > 0).map((g) => ({ nombre: g.grupo, t: g.toneladasCO2e, color: coloresGas[g.grupo] ?? '#022ADA' }));
+            return (
+              <div className="flex flex-wrap items-center gap-4">
+                {gasesConValor.length > 0 && (
+                  <div style={{ width: 175, height: 175 }} role="img" aria-label="Gráfico circular de emisiones directas por tipo de gas">
+                    <ResponsiveContainer>
+                      <PieChart>
+                        <Pie data={gasesConValor} dataKey="t" nameKey="nombre" innerRadius={46} outerRadius={80} paddingAngle={gasesConValor.length > 1 ? 2 : 0} isAnimationActive={false}>
+                          {gasesConValor.map((g) => <Cell key={g.nombre} fill={g.color} />)}
+                        </Pie>
+                        <Tooltip formatter={(v: number) => `${v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t CO₂e`} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                <ul className="flex-1 min-w-[170px] space-y-1.5 text-xs">
+                  {gases.map((g) => {
+                    const pct = totalGases > 0 ? (g.toneladasCO2e / totalGases) * 100 : 0;
+                    return (
+                      <li key={g.grupo} className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: coloresGas[g.grupo] ?? '#022ADA', opacity: g.toneladasCO2e > 0 ? 1 : 0.25 }} />
+                        <span className={`flex-1 ${g.toneladasCO2e > 0 ? 'font-semibold text-slate-800' : 'text-slate-400'}`}>{g.grupo}</span>
+                        <span className={`tabular-nums ${g.toneladasCO2e > 0 ? 'font-bold text-slate-800' : 'text-slate-400'}`}>
+                          {g.toneladasCO2e.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t
+                        </span>
+                        <span className="tabular-nums text-[11px] text-slate-500 w-12 text-right">
+                          {pct.toLocaleString('es-ES', { maximumFractionDigits: 1 })} %
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })()}
+          <p className="text-[11px] text-slate-500 mt-2.5">La electricidad es categoría 2 y no entra en este desglose.</p>
         </div>
         <div className={card}>
           <h3 className="text-sm font-bold text-slate-800 mb-2">Electricidad: dos métodos (t CO₂e)</h3>
@@ -3349,8 +3557,6 @@ const PanelResultados: React.FC<{ org: Organizacion; invs: Inventario[]; inv: In
           <p className="text-[11px] text-slate-500 mt-1">Se informan por separado (ISO 14064-1, anexo E).</p>
         </div>
       </div>
-
-      <ResultadosAnioBase org={org} inv={inv} invs={invs} centros={centros} invCentros={invCentros} actividad={actividad} factores={factores} />
 
       <details className={`${card} group`}>
         <summary className="cursor-pointer text-sm font-bold text-slate-800 flex items-center gap-2"><ChevronRight size={15} className="transition-transform group-open:rotate-90" /> Trazabilidad por línea <span className="text-xs font-normal text-slate-500">({resultados.length})</span></summary>

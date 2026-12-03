@@ -269,13 +269,20 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
 
       <main className="flex-1 min-w-0 p-4 md:p-8">
         <div className="max-w-5xl space-y-4">
-          {org && (
+          {org && (() => {
+            const unHotel = centros.length === 1;
+            const tituloCab = unHotel ? centros[0].nombre : org.nombre;
+            const etiquetaCab = unHotel ? 'Hotel' : (org.suite_cadena && norm(org.suite_cadena) === norm(org.nombre) ? 'Cadena' : 'Sociedad');
+            const subCab = unHotel
+              ? `${org.suite_cadena && norm(org.suite_cadena) === norm(org.nombre) ? 'Cadena' : 'Sociedad'}: ${org.nombre}${org.suite_cadena && norm(org.suite_cadena) !== norm(org.nombre) ? ` · Cadena: ${org.suite_cadena}` : ''}`
+              : `${centros.length} centro${centros.length === 1 ? '' : 's'} de trabajo${org.suite_cadena && norm(org.suite_cadena) !== norm(org.nombre) ? ` · ${org.suite_cadena}` : ''}`;
+            return (
             <div className={`${card} flex flex-wrap items-center gap-3`} aria-label="Sociedad y cálculo abiertos">
-              <div className="w-11 h-11 rounded-lg bg-green-100 text-green-800 flex items-center justify-center text-lg font-bold shrink-0">{org.nombre.trim().charAt(0).toUpperCase()}</div>
+              <div className="w-11 h-11 rounded-lg bg-green-100 text-green-800 flex items-center justify-center text-lg font-bold shrink-0">{tituloCab.trim().charAt(0).toUpperCase()}</div>
               <div className="flex-1 min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{org.suite_cadena && norm(org.suite_cadena) === norm(org.nombre) ? 'Cadena' : 'Sociedad'}</p>
-                <p className="text-lg font-extrabold text-slate-900 truncate" title={org.nombre}>{org.nombre}</p>
-                <p className="text-xs text-slate-600 truncate">{centros.length === 1 ? `Hotel: ${centros[0].nombre}` : `${centros.length} centro${centros.length === 1 ? '' : 's'} de trabajo`}{org.suite_cadena && norm(org.suite_cadena) !== norm(org.nombre) ? ` · ${org.suite_cadena}` : ''}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{etiquetaCab}</p>
+                <p className="text-lg font-extrabold text-slate-900 truncate" title={tituloCab}>{tituloCab}</p>
+                <p className="text-xs text-slate-600 truncate">{subCab}</p>
               </div>
               {esConsultor && <button className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg border transition-colors ${tab === 'ajustes' ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`} onClick={() => setTab('ajustes')} title="Organización, centros y ajustes del cálculo"><Settings size={14} /> Organización y ajustes</button>}
               {inv && (
@@ -288,7 +295,8 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
           {nuevoAnio && org && inv && <NuevoAnio org={org} invs={invs} invActual={inv} centrosActuales={invCentros} onCerrar={() => setNuevoAnio(false)} falla={falla} onCreado={(n) => { setNuevoAnio(false); setInvs((l) => [...l.filter((x) => x.id !== n.id), n].sort((a, b) => b.anio - a.anio)); setInvId(n.id); setTab('resumen'); cargarBiblioteca(); }} />}
           <div>
             {tab === 'ajustes' && <button className="mb-1 text-xs font-semibold text-slate-600 underline hover:text-slate-900" onClick={() => setTab('resumen')}>← Volver al resumen</button>}

@@ -358,7 +358,12 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
                   {inv && <AjustesAnioBase org={org} inv={inv} invs={invs} centros={centros} invCentros={invCentros} actividad={actividad} factores={factores} onOrg={(o) => setOrgs((l) => l.map((x) => (x.id === o.id ? { ...x, ...o } : x)))} falla={falla} />}
                   {inv && elegido && (
                     <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
-                      <summary className="flex items-center gap-3 cursor-pointer list-none px-5 py-4 text-sm font-bold text-slate-800">Factores de emisión del cálculo {inv.anio}<span className="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{elegido.conjunto.version.replace('calculadora-', 'Calculadora ')}{inv.conjunto_factores ? ' · fijada' : ''}</span></summary>
+                      <summary className="flex items-center gap-2 cursor-pointer list-none px-5 py-4 text-sm font-bold text-slate-800">
+                        <ChevronRight size={15} className="transition-transform group-open:rotate-90 shrink-0 text-slate-500" />
+                        <span>Factores de emisión del cálculo {inv.anio}</span>
+                        <span className="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{elegido.conjunto.version.replace('calculadora-', 'Calculadora ')}{inv.conjunto_factores ? ' · fijada' : ' · automática'}</span>
+                        <span className="text-[11px] font-normal text-slate-400">Opciones avanzadas</span>
+                      </summary>
                       <div className="px-5 pb-5 [&>div]:!border-0 [&>div]:!shadow-none [&>div]:!p-0"><PanelFactores inv={inv} elegido={elegido} abierto={!!abierto && esConsultor} onElegir={elegirVersion} gasesUsados={Array.from(new Set(actividad.filter((a) => a.categoria === 'fugitiva').map((a) => a.fuente)))} onPca={ajustarPca} /></div>
                     </details>
                   )}
@@ -1028,14 +1033,17 @@ const PanelFactores: React.FC<{ inv: Inventario; elegido: ConjuntoElegido; abier
   return (
     <div className={`${card} space-y-2`}>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-xs font-semibold text-slate-600 min-w-[260px]">Factores de emisión del cálculo {inv.anio}
-          <select className={`${input} mt-1`} value={actual} disabled={!abierto || elegido.disponibles.length < 2 && fijada} onChange={(e) => onElegir(e.target.value)} aria-label="Versión de factores">
+        <label className="text-xs font-semibold text-slate-600 min-w-[260px]">Edición de la calculadora oficial
+          <select className={`${input} mt-1`} value={actual} disabled={!abierto} onChange={(e) => onElegir(e.target.value)} aria-label="Versión de factores">
             {elegido.disponibles.map((id) => <option key={id} value={id}>{etiqueta(id)}</option>)}
           </select>
         </label>
-        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${fijada ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{fijada ? 'Fijada en el cálculo' : 'Propuesta por defecto: confírmela para fijarla'}</span>
+        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${fijada ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{fijada ? 'Fijada en el cálculo' : 'Automática'}</span>
         {!fijada && abierto && <button className={btnP} onClick={() => onElegir(actual)}>Fijar esta versión</button>}
       </div>
+      {elegido.conjunto.notas.filter((n) => n.startsWith('Factores provisionales')).map((n, i) => (
+        <p key={i} className="text-xs rounded-lg px-3 py-2 bg-amber-50 text-amber-900 border border-amber-200">{n}</p>
+      ))}
       {comparaciones.map(({ id, dif }) => {
         const hay = dif.mix || dif.gwp || dif.pca || dif.combustibles.length;
         return (

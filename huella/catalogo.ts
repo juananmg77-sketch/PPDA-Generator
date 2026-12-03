@@ -62,16 +62,34 @@ export interface ConjuntoElegido {
   alternativas: Record<string, ConjuntoFactores>;
 }
 
-/** Carga el conjunto de un año con la versión pedida (o la propuesta). Lanza error si ninguna versión cubre el año. */
+/** Carga el conjunto de un año con la versión pedida (o la propuesta). Permite elegir cualquier edición disponible (usando el último año cubierto como provisional si el año del cálculo aún no figura). */
 export async function cargarConjunto(anio: number, version?: string): Promise<ConjuntoElegido> {
   const conjuntos: Record<string, ConjuntoFactores> = {};
+  const nativas: string[] = [];
   for (const v of VERSIONES) {
     const datos = await v.cargar();
-    if (cubreAnio(datos, anio)) conjuntos[v.id] = conMezclas(construirConjunto(datos, { anioInventario: anio }));
+    if (cubreAnio(datos, anio)) {
+      conjuntos[v.id] = conMezclas(construirConjunto(datos, { anioInventario: anio }));
+      nativas.push(v.id);
+    } else {
+      const aniosCubiertos = Object.keys(datos.mixElectricoBalear).map(Number).filter((a) => Number.isInteger(a) && cubreAnio(datos, a)).sort((a, b) => a - b);
+      if (aniosCubiertos.length > 0) {
+        const anioRef = aniosCubiertos.reduce((mejor, a) => (Math.abs(a - anio) <= Math.abs(mejor - anio) ? a : mejor), aniosCubiertos[aniosCubiertos.length - 1]);
+        const c = conMezclas(construirConjunto(datos, { anioInventario: anioRef }));
+        conjuntos[v.id] = {
+          ...c,
+          anioInventario: anio,
+          id: `${c.version}@${anio}`,
+          notas: [...c.notas, `Factores provisionales del año ${anioRef} (${v.etiqueta}) aplicados al cálculo ${anio}.`],
+        };
+      }
+    }
   }
   const disponibles = Object.keys(conjuntos).sort().reverse();
-  if (disponibles.length === 0) throw new Error(`Ninguna versión de factores cubre el año ${anio}: hay que incorporar la calculadora o la resolución correspondiente.`);
-  const id = version && conjuntos[version] ? version : versionPorDefecto(disponibles)!;
+  if (disponibles.length === 0) throw new Error(`Ninguna versión de factores disponible para el año ${anio}.`);
+  const id = version && conjuntos[version]
+    ? version
+    : (nativas.length ? versionPorDefecto(nativas)! : versionPorDefecto(disponibles)!);
   const alternativas = { ...conjuntos };
   delete alternativas[id];
   return { conjunto: conjuntos[id], disponibles, alternativas };

@@ -2142,49 +2142,89 @@ const JUSTIFICACIONES_ANIO_BASE = [
   'Año representativo previo al inicio del plan de reducción de emisiones.',
 ] as const;
 
-const ModalAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; onOrg: (o: Organizacion) => void; onCerrar: () => void; falla: (e: unknown) => void }> = ({ org, invs, onOrg, onCerrar, falla }) => {
+const ANIOS_ANIO_BASE = Array.from({ length: new Date().getFullYear() - 2014 }, (_, i) => new Date().getFullYear() - i);
+const factoresPorAnioBase = (anio: number) => (anio >= 2024 ? `calculadora-2024.1@${anio}` : `calculadora-2023.2@${anio}`);
+
+const ModalAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; onOrg: (o: Organizacion) => void; onCerrar: () => void; falla: (e: unknown) => void }> = ({ org, onOrg, onCerrar, falla }) => {
   const d = org.anio_base_def;
-  const [modo, setModo] = useState<'inventario' | 'manual'>(d && !d.inventarioId ? 'manual' : 'inventario');
-  const [invId, setInvId] = useState(d?.inventarioId ?? invs[0]?.id ?? '');
   const m = d?.manual;
+  const anioInicial = d?.anio && d.anio >= 2015 ? d.anio : Math.min(2023, new Date().getFullYear());
   const justInicial = d?.justificacion ?? JUSTIFICACIONES_ANIO_BASE[0];
   const esPredef = (JUSTIFICACIONES_ANIO_BASE as readonly string[]).includes(justInicial);
   const [justOpcion, setJustOpcion] = useState<string>(esPredef ? justInicial : '__otra__');
-  const [f, setF] = useState({ anio: String(d?.anio ?? ''), c1: m ? String(m.porCategoria[1] ?? 0).replace('.', ',') : '', c2: m ? String(m.porCategoria[2] ?? 0).replace('.', ',') : '', est: m?.estancias ? String(m.estancias) : '', plan: m?.plantilla ? String(m.plantilla).replace('.', ',') : '', fid: m?.factoresId ?? '', centros: (m?.centros ?? []).join(', '), origen: d?.origen ?? '', just: justInicial });
+  const [f, setF] = useState({
+    anio: String(anioInicial),
+    c1: m ? String(m.porCategoria[1] ?? 0).replace('.', ',') : '',
+    c2: m ? String(m.porCategoria[2] ?? 0).replace('.', ',') : '',
+    est: m?.estancias ? String(m.estancias) : '',
+    plan: m?.plantilla ? String(m.plantilla).replace('.', ',') : '',
+    fid: m?.factoresId || factoresPorAnioBase(anioInicial),
+    just: justInicial,
+  });
   const [ev, setEv] = useState<{ path: string; nombre: string } | null>(d?.evidenciaPath ? { path: d.evidenciaPath, nombre: d.evidenciaNombre ?? 'informe' } : null);
   const [porFuente, setPorFuente] = useState<Record<string, number>>(m?.porFuente ?? {});
   const [leyendo, setLeyendo] = useState(false);
   const [avisosLectura, setAvisosLectura] = useState<string[]>([]);
   const [guardando, setGuardando] = useState(false);
   const num = (x: string) => Number(x.replace(',', '.'));
-  const inv = invs.find((i) => i.id === invId);
+  const cambiarAnio = (nuevoAnioStr: string) => {
+    const n = Number(nuevoAnioStr);
+    setF((prev) => ({ ...prev, anio: nuevoAnioStr, fid: Number.isInteger(n) ? factoresPorAnioBase(n) : prev.fid }));
+  };
   /** Sube el informe del año base (queda como evidencia) y la IA propone los datos para que se revisen. */
   const subirYLeer = async (file: File | null) => {
     if (!file) return;
     setLeyendo(true); setAvisosLectura([]);
     try {
       const path = await huellaService.subirCertificadoExclusion(file, org.id, 'anio-base');
-      setEv({ path, nombre: file.name }); setModo('manual');
-      if (file.type !== 'application/pdf') { setAvisosLectura(['Solo se leen PDF: el documento queda como evidencia; introduzca los datos a mano.']); return; }
+      setEv({ path, nombre: file.name });
+      if (file.type !== 'application/pdf') { setAvisosLectura(['Solo se leen PDF: el documento queda adjunto; introduzca los datos a mano.']); return; }
       const l = await huellaService.leerInformeBase(path);
       const { resumen, avisos } = resumenDeLectura(l);
       setAvisosLectura([...avisos, ...(l.observaciones ? [l.observaciones] : [])]);
       if (resumen) {
         setPorFuente(resumen.porFuente);
-        setF((x) => ({ ...x, anio: resumen.anio ? String(resumen.anio) : x.anio, c1: fmtLibre(resumen.porCategoria[1] ?? 0, 2).replace(/\./g, ''), c2: fmtLibre(resumen.porCategoria[2] ?? 0, 2).replace(/\./g, ''),
-          est: resumen.estancias ? String(resumen.estancias) : x.est, plan: resumen.plantilla ? String(resumen.plantilla).replace('.', ',') : x.plan, fid: resumen.factoresId ?? x.fid, centros: resumen.centros ? resumen.centros.join(', ') : x.centros,
-          origen: x.origen || `Informe de huella${resumen.anio ? ` ${resumen.anio}` : ''}${l.organizacion ? ` de ${l.organizacion}` : ''}${l.verificador ? `, verificado por ${l.verificador}` : ''}${l.referenciaVerificacion && l.referenciaVerificacion !== 'null' ? ` (ref. ${l.referenciaVerificacion})` : ''}`.trim() }));
+        setF((x) => {
+          const nuevoAnio = resumen.anio ? resumen.anio : Number(x.anio);
+          return {
+            ...x,
+            anio: String(nuevoAnio),
+            c1: fmtLibre(resumen.porCategoria[1] ?? 0, 2).replace(/\./g, ''),
+            c2: fmtLibre(resumen.porCategoria[2] ?? 0, 2).replace(/\./g, ''),
+            est: resumen.estancias ? String(resumen.estancias) : x.est,
+            plan: resumen.plantilla ? String(resumen.plantilla).replace('.', ',') : x.plan,
+            fid: resumen.factoresId || factoresPorAnioBase(nuevoAnio),
+          };
+        });
       }
     } catch (e) { falla(e); } finally { setLeyendo(false); }
   };
-  const def = (): AnioBaseDef => modo === 'inventario'
-    ? { anio: inv?.anio ?? 0, inventarioId: invId, origen: f.origen.trim() || null, evidenciaUrl: null, evidenciaNombre: ev?.nombre ?? null, evidenciaPath: ev?.path ?? null, justificacion: f.just.trim(), definidoEn: new Date().toISOString().slice(0, 10) }
-    : { anio: Number(f.anio), inventarioId: null, manual: { anio: Number(f.anio), porCategoria: { 1: num(f.c1) || 0, 2: num(f.c2) || 0 }, total: (num(f.c1) || 0) + (num(f.c2) || 0), porFuente, estancias: f.est ? num(f.est) : null, plantilla: f.plan ? num(f.plan) : null, factoresId: f.fid.trim() || null, centros: f.centros.trim() ? f.centros.split(',').map((x) => x.trim()).filter(Boolean) : null, factores: null }, origen: f.origen.trim() || null, evidenciaUrl: null, evidenciaNombre: ev?.nombre ?? null, evidenciaPath: ev?.path ?? null, justificacion: f.just.trim(), definidoEn: new Date().toISOString().slice(0, 10) };
+  const def = (): AnioBaseDef => ({
+    anio: Number(f.anio),
+    inventarioId: null,
+    manual: {
+      anio: Number(f.anio),
+      porCategoria: { 1: num(f.c1) || 0, 2: num(f.c2) || 0 },
+      total: (num(f.c1) || 0) + (num(f.c2) || 0),
+      porFuente,
+      estancias: f.est ? num(f.est) : null,
+      plantilla: f.plan ? num(f.plan) : null,
+      factoresId: f.fid.trim() || factoresPorAnioBase(Number(f.anio)),
+      centros: m?.centros ?? null,
+      factores: null,
+    },
+    origen: d?.origen ?? null,
+    evidenciaUrl: null,
+    evidenciaNombre: ev?.nombre ?? null,
+    evidenciaPath: ev?.path ?? null,
+    justificacion: f.just.trim(),
+    definidoEn: new Date().toISOString().slice(0, 10),
+  });
   const previa = def();
   const incid: string[] = [];
-  if (!(previa.anio >= 2007 && previa.anio <= 2100)) incid.push('Indique un año base válido.');
+  if (!(previa.anio >= 2007 && previa.anio <= 2100)) incid.push('Seleccione un año base válido.');
   if (!previa.justificacion?.trim()) incid.push('Seleccione o escriba la justificación de la elección del año base.');
-  if (modo === 'manual' && previa.manual) {
+  if (previa.manual) {
     if (!(previa.manual.total > 0)) incid.push('Indique al menos las emisiones de Categoría 1 o Categoría 2.');
     incid.push(...coherenciaAnioBase(previa.manual));
   }
@@ -2197,40 +2237,28 @@ const ModalAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; onOrg: (o
   return (
     <Modal titulo="Año base de la organización" onCerrar={onCerrar}>
       <div className="space-y-3 text-xs max-h-[72vh] overflow-y-auto pr-1">
-        <div className="flex gap-4">
-          <label className="flex items-center gap-2 font-semibold"><input type="radio" checked={modo === 'inventario'} onChange={() => setModo('inventario')} /> Usar un cálculo existente</label>
-          <label className="flex items-center gap-2 font-semibold"><input type="radio" checked={modo === 'manual'} onChange={() => setModo('manual')} /> Introducir datos / subir PDF</label>
+        <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5">
+          <p className="font-semibold text-blue-900 mb-1">Informe PDF justificativo del año base (opcional)</p>
+          <p className="text-[11px] text-blue-800 mb-1.5">Si subes el PDF, queda adjunto como justificante y se proponen los datos automáticamente.</p>
+          <input type="file" accept="application/pdf,image/*" className="block w-full text-xs" disabled={leyendo} onChange={(e) => void subirYLeer(e.target.files?.[0] ?? null)} aria-label="Informe del año base" />
+          {leyendo && <p className="mt-1.5 text-blue-900"><Loader2 size={13} className="inline animate-spin mr-1.5" />Leyendo informe con IA…</p>}
+          {ev && !leyendo && <p className="mt-1.5 text-blue-900">Adjunto: <strong>{ev.nombre}</strong></p>}
+          {avisosLectura.length > 0 && <ul className="mt-2 text-[11px] text-amber-900 bg-amber-50 rounded-lg px-3 py-2 list-disc pl-5">{avisosLectura.map((x, i) => <li key={i}>{x}</li>)}</ul>}
         </div>
-        {modo === 'inventario' ? (
-          <label className="block font-semibold text-slate-600">Cálculo del año base
-            <select className={`${input} mt-1`} value={invId} onChange={(e) => setInvId(e.target.value)} aria-label="Inventario del año base">{invs.map((i) => <option key={i.id} value={i.id}>{i.anio} · {i.estado}</option>)}</select>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <label className="font-semibold text-slate-600">Año *
+            <select className={`${input} mt-1`} value={f.anio} onChange={(e) => cambiarAnio(e.target.value)} aria-label="Año base">
+              {ANIOS_ANIO_BASE.map((a) => <option key={a} value={String(a)}>{a}</option>)}
+            </select>
           </label>
-        ) : (
-          <div className="space-y-3">
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5">
-              <p className="font-semibold text-blue-900 mb-1">Opcional: leer datos desde el informe PDF del año base</p>
-              <input type="file" accept="application/pdf,image/*" className="block w-full text-xs" disabled={leyendo} onChange={(e) => void subirYLeer(e.target.files?.[0] ?? null)} aria-label="Informe del año base" />
-              {leyendo && <p className="mt-1.5 text-blue-900"><Loader2 size={13} className="inline animate-spin mr-1.5" />Leyendo informe con IA…</p>}
-              {ev && !leyendo && <p className="mt-1.5 text-blue-900">Adjunto: <strong>{ev.nombre}</strong></p>}
-              {avisosLectura.length > 0 && <ul className="mt-2 text-[11px] text-amber-900 bg-amber-50 rounded-lg px-3 py-2 list-disc pl-5">{avisosLectura.map((x, i) => <li key={i}>{x}</li>)}</ul>}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <label className="font-semibold text-slate-600">Año *<input className={`${input} mt-1`} value={f.anio} placeholder="2023" onChange={(e) => setF({ ...f, anio: e.target.value })} /></label>
-              <label className="font-semibold text-slate-600">Categoría 1 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c1} onChange={(e) => setF({ ...f, c1: e.target.value })} /></label>
-              <label className="font-semibold text-slate-600">Categoría 2 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c2} onChange={(e) => setF({ ...f, c2: e.target.value })} /></label>
-              <label className="font-semibold text-slate-600">Estancias<input inputMode="numeric" className={`${input} mt-1`} value={f.est} onChange={(e) => setF({ ...f, est: e.target.value })} /></label>
-              <label className="font-semibold text-slate-600">Plantilla media<input inputMode="decimal" className={`${input} mt-1`} value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} /></label>
-              <label className="font-semibold text-slate-600">Factores usados<input className={`${input} mt-1`} value={f.fid} placeholder="calculadora-2023.2" onChange={(e) => setF({ ...f, fid: e.target.value })} /></label>
-            </div>
-            <details className="rounded-lg border border-slate-200 px-3 py-2 bg-slate-50/60">
-              <summary className="cursor-pointer font-semibold text-slate-600">Datos adicionales (opcional)</summary>
-              <div className="grid grid-cols-1 gap-2.5 mt-2">
-                <label className="font-semibold text-slate-600">Centros incluidos (separados por comas)<input className={`${input} mt-1`} value={f.centros} onChange={(e) => setF({ ...f, centros: e.target.value })} /></label>
-                <label className="font-semibold text-slate-600">Nota / procedencia<input className={`${input} mt-1`} value={f.origen} placeholder="Ej.: Informe verificado 2023" onChange={(e) => setF({ ...f, origen: e.target.value })} /></label>
-              </div>
-            </details>
-          </div>
-        )}
+          <label className="font-semibold text-slate-600">Categoría 1 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c1} onChange={(e) => setF({ ...f, c1: e.target.value })} /></label>
+          <label className="font-semibold text-slate-600">Categoría 2 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c2} onChange={(e) => setF({ ...f, c2: e.target.value })} /></label>
+          <label className="font-semibold text-slate-600">Estancias<input inputMode="numeric" className={`${input} mt-1`} value={f.est} onChange={(e) => setF({ ...f, est: e.target.value })} /></label>
+          <label className="font-semibold text-slate-600">Plantilla media<input inputMode="decimal" className={`${input} mt-1`} value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} /></label>
+          <label className="font-semibold text-slate-600">Factores de emisión
+            <input className={`${input} mt-1 bg-slate-50 text-slate-700`} value={f.fid} readOnly title="Se selecciona automáticamente según el año base elegido" />
+          </label>
+        </div>
         <label className="block font-semibold text-slate-600">Justificación de la elección del año base *
           <select
             className={`${input} mt-1`}

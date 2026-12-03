@@ -42,7 +42,7 @@ import type { ModoGas } from '../huella/gas';
 import { asignarContador, normalizarContador, proponerActividad, validarExtraccion, variacionAnual, ExtraccionFactura, TipoFactura } from '../huella/extraccion';
 import type { Categoria, ConjuntoFactores, LineaActividad, OrigenElectricidad, ResultadoLinea } from '../huella/tipos';
 
-type Pestana = 'resumen' | 'centros' | 'facturas' | 'consumos' | 'resultados' | 'cierre' | 'ajustes';
+type Pestana = 'resumen' | 'facturas' | 'consumos' | 'resultados' | 'cierre' | 'ajustes';
 export type RolHuella = 'consultor' | 'cliente';
 
 const t = (kg: number) => (kg / 1000).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -190,7 +190,7 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
         try { await huellaService.crearCentro({ organizacion_id: o.id, ...centroDesdeHotel(h), suite_actualizado: new Date().toISOString() }); } catch (e) { fallos.push(`${h.nombre_hotel}: ${e instanceof Error ? e.message : e}`); }
       }
       setOrgs((l) => [...l, o]); setOrgId(o.id);
-      if (hoteles.length) setTab('centros');
+      if (hoteles.length) setTab('ajustes');
       if (fallos.length) falla(`La organización se creó, pero no se pudieron añadir ${fallos.length} centro(s):\n${fallos.join('\n')}`);
     } catch (e) { falla(e); throw e; }
   };
@@ -209,21 +209,20 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
   const cerradoInv = !!inv && inv.estado !== 'borrador';
   const nav: Array<{ k: Pestana; nombre: string; icono: React.ReactNode; solo?: 'consultor'; badge?: number; oculto?: boolean }> = [
     { k: 'resumen', nombre: 'Resumen', icono: <LayoutDashboard size={17} /> },
-    { k: 'centros', nombre: 'Centros', icono: <Building2 size={17} />, solo: 'consultor' },
     { k: 'facturas', nombre: esConsultor ? 'Facturas' : 'Mis facturas', icono: <FileText size={17} />, badge: esConsultor ? pendientes : 0 },
     { k: 'consumos', nombre: 'Consumos', icono: <ListChecks size={17} /> },
     { k: 'resultados', nombre: 'Resultados', icono: <BarChart3 size={17} /> },
     { k: 'cierre', nombre: esConsultor ? 'Cierre e informe' : 'Informe', icono: esConsultor ? <Lock size={17} /> : <FileCheck size={17} />, oculto: !esConsultor && !cerradoInv },
+    { k: 'ajustes', nombre: 'Organización y ajustes', icono: <Settings size={17} />, solo: 'consultor' },
   ];
   const visibles = nav.filter((n) => (!n.solo || esConsultor) && !n.oculto);
   const titulos: Record<Pestana, [string, string]> = {
     resumen: [esConsultor ? 'Resumen del cálculo' : 'Su huella de carbono', esConsultor ? 'Dónde estás y qué falta para cerrar.' : 'Suba sus facturas y consulte sus resultados.'],
-    centros: ['Centros de trabajo', 'Datos de cada centro, su periodo operativo y estancias.'],
     facturas: [esConsultor ? 'Facturas' : 'Mis facturas', 'Suba un bloque completo; se leen solas y usted las revisa.'],
-    consumos: ['Consumos', 'Evolución mensual y consumos confirmados de las facturas.'],
+    consumos: ['Actividad y consumos', 'Periodo operativo, estancias, evolución mensual y consumos confirmados del ejercicio.'],
     resultados: ['Resultados', 'Huella del cálculo según el Registro balear.'],
     cierre: esConsultor ? [pasoCierre === 'informe' ? 'Informe' : 'Cierre del cálculo', pasoCierre === 'informe' ? 'ISO 14064-1 · listo para entregar al verificador.' : 'Comprobaciones, variaciones y cierre con registro.'] : ['Informe', 'Informe del cálculo cerrado.'],
-    ajustes: ['Ajustes del cálculo', 'Factores de emisión y datos de la organización.'],
+    ajustes: ['Organización y ajustes', 'Datos de la sociedad, centros asociados, factores de emisión y año base.'],
   };
 
   if (vista === 'biblioteca') {
@@ -278,7 +277,7 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
                 <p className="text-lg font-extrabold text-slate-900 truncate" title={org.nombre}>{org.nombre}</p>
                 <p className="text-xs text-slate-600 truncate">{centros.length === 1 ? `Hotel: ${centros[0].nombre}` : `${centros.length} centro${centros.length === 1 ? '' : 's'} de trabajo`}{org.suite_cadena && norm(org.suite_cadena) !== norm(org.nombre) ? ` · ${org.suite_cadena}` : ''}</p>
               </div>
-              {esConsultor && <button className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900" onClick={() => setTab('ajustes')} title="Ajustes del cálculo" aria-label="Ajustes del cálculo"><Settings size={18} /></button>}
+              {esConsultor && <button className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg border transition-colors ${tab === 'ajustes' ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`} onClick={() => setTab('ajustes')} title="Organización, centros y ajustes del cálculo"><Settings size={14} /> Organización y ajustes</button>}
               {inv && (
                 <div className="flex items-center gap-2">
                   <select className="text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 cursor-pointer" value={inv.id} onChange={(e) => { setInvId(e.target.value); setTab('resumen'); }} aria-label="Año del cálculo">
@@ -305,10 +304,7 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
 
           {org && (
             <>
-              {tab === 'centros' && esConsultor && (
-                <PanelCentros orgId={orgId} onEditar={setCentroEditar} centros={centros} setCentros={setCentros} inv={inv} invCentros={invCentros} abierto={!!abierto} onGuardado={recargarInv} falla={falla} />
-              )}
-              {tab !== 'centros' && !inv && <div className={`${card} text-sm text-slate-600`}>{esConsultor ? 'Abra un cálculo desde la biblioteca para continuar.' : 'Todavía no hay un cálculo abierto. Su consultor lo creará.'}</div>}
+              {tab !== 'ajustes' && !inv && <div className={`${card} text-sm text-slate-600`}>{esConsultor ? 'Abra un cálculo desde la biblioteca para continuar.' : 'Todavía no hay un cálculo abierto. Su consultor lo creará.'}</div>}
               {tab === 'resumen' && inv && (
                 <PanelResumen rol={rol} inv={inv} centros={centros} invCentros={invCentros} docs={docs} actividad={actividad} factores={factores} ir={setTab} />
               )}
@@ -316,7 +312,10 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
                 <PanelFacturas rol={rol} org={org} inv={inv} abierto={!!abierto} centros={centros} docs={docs} actividad={actividad} factores={factores} onCambio={recargarInv} falla={falla} cargando={cargando} setCargando={setCargando} currentUser={currentUser} />
               )}
               {tab === 'consumos' && inv && (
-                <PanelActividad inv={inv} abierto={!!abierto && esConsultor} centros={centros} actividad={actividad} docs={docs} factores={factores} onCambio={recargarInv} falla={falla} />
+                <div className="space-y-4">
+                  <BloqueActividadAnual inv={inv} centros={centros} invCentros={invCentros} abierto={!!abierto && esConsultor} onGuardado={recargarInv} falla={falla} />
+                  <PanelActividad inv={inv} abierto={!!abierto && esConsultor} centros={centros} actividad={actividad} docs={docs} factores={factores} onCambio={recargarInv} falla={falla} />
+                </div>
               )}
               {tab === 'resultados' && inv && <PanelResultados org={org} invs={invs} inv={inv} centros={centros} invCentros={invCentros} actividad={actividad} docs={docs} abierto={!!abierto && esConsultor} onCambio={recargarInv} falla={falla} factores={factores} />}
               {tab === 'cierre' && inv && (
@@ -324,13 +323,13 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
                   {esConsultor && <Segmentos etiqueta="Paso" valor={pasoCierre} onCambio={(v) => setPasoCierre(v as 'cierre' | 'informe')} opciones={[['cierre', '1 · Comprobar y cerrar'], ['informe', '2 · Informe']]} />}
                   {esConsultor && pasoCierre === 'cierre'
                     ? <PanelCierre org={org} onOrg={(o) => setOrgs((l) => l.map((x) => (x.id === o.id ? { ...x, ...o } : x)))} onCambio={recargarInv} inv={inv} invs={invs} centros={centros} invCentros={invCentros} docs={docs} actividad={actividad} factores={factores} usuario={currentUser} falla={falla}
-                        onInventario={(i) => setInvs((l) => l.map((x) => (x.id === i.id ? { ...x, ...i } : x)))} onIr={(d) => { if (d === 'organizacion') setModalOrg('editar'); else if (d === 'anio_base') setTab('ajustes'); else if (d === 'facturas' || d === 'consumos' || d === 'centros') setTab(d); }} />
+                        onInventario={(i) => setInvs((l) => l.map((x) => (x.id === i.id ? { ...x, ...i } : x)))} onIr={(d) => { if (d === 'organizacion') setModalOrg('editar'); else if (d === 'anio_base' || d === 'centros') setTab('ajustes'); else if (d === 'facturas' || d === 'consumos') setTab(d); }} />
                     : <PanelInforme soloLectura={!esConsultor} org={org} inv={inv} invs={invs} centros={centros} invCentros={invCentros} docs={docs} actividad={actividad} factores={factores} usuario={currentUser} falla={falla}
                         onInventario={(i) => setInvs((l) => l.map((x) => (x.id === i.id ? { ...x, ...i } : x)))} />}
                 </div>
               )}
               {tab === 'ajustes' && esConsultor && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {(() => {
                     const faltan = validarOrganizacion({ razonSocial: org.razon_social, nombreComercial: org.nombre, cif: org.cif, cnae: org.cnae, iae: org.iae, criterioConsolidacion: org.criterio_consolidacion, justificacionConsolidacion: org.consolidacion_justificacion, responsableNombre: org.responsable_nombre, responsableCargo: org.responsable_cargo, responsableEntidad: org.responsable_entidad }).filter((x) => x.obligatorio);
                     return (
@@ -347,6 +346,7 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
                       </div>
                     );
                   })()}
+                  <PanelCentros orgId={orgId} onEditar={setCentroEditar} centros={centros} setCentros={setCentros} falla={falla} />
                   {inv && <AjustesAnioBase org={org} inv={inv} invs={invs} centros={centros} invCentros={invCentros} actividad={actividad} factores={factores} onOrg={(o) => setOrgs((l) => l.map((x) => (x.id === o.id ? { ...x, ...o } : x)))} falla={falla} />}
                   {inv && elegido && (
                     <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -644,12 +644,12 @@ const PanelResumen: React.FC<{
   const cerrado = inv.estado !== 'borrador';
 
   const pendientes: Array<{ icono: React.ReactNode; texto: string; boton: string; destino: Pestana; nivel: 'aviso' | 'ok' }> = [];
-  if (esConsultor && centros.length === 0) pendientes.push({ icono: <Building2 size={18} />, texto: 'Añada el primer centro de trabajo.', boton: 'Añadir', destino: 'centros', nivel: 'aviso' });
+  if (esConsultor && centros.length === 0) pendientes.push({ icono: <Building2 size={18} />, texto: 'Añada el primer centro de trabajo.', boton: 'Añadir', destino: 'ajustes', nivel: 'aviso' });
   if (docs.length === 0 && (centros.length > 0 || !esConsultor)) pendientes.push({ icono: <Upload size={18} />, texto: 'Todavía no hay facturas: suba las del año.', boton: 'Subir', destino: 'facturas', nivel: 'aviso' });
   if (sinLeer > 0) pendientes.push({ icono: <Loader2 size={18} />, texto: `${sinLeer} factura(s) subidas sin leer.`, boton: 'Ver', destino: 'facturas', nivel: 'aviso' });
   if (porRevisar > 0) pendientes.push({ icono: <AlertTriangle size={18} />, texto: esConsultor ? `${porRevisar} factura(s) esperan su revisión.` : `${porRevisar} factura(s) en revisión por su consultor.`, boton: esConsultor ? 'Revisar' : 'Ver', destino: 'facturas', nivel: 'aviso' });
   for (const h of huecos.slice(0, 3)) pendientes.push({ icono: <FileText size={18} />, texto: `${h.tipo === 'electricidad' ? 'Electricidad' : 'Gas natural'}${h.contador !== 'sin contador' ? ` (${h.contador})` : ''}: faltan facturas de ${h.faltan.join(', ')}.`, boton: 'Subir', destino: 'facturas', nivel: 'aviso' });
-  if (esConsultor && sinIndice.length > 0 && confirmadas > 0) pendientes.push({ icono: <Building2 size={18} />, texto: `Indique las estancias de: ${sinIndice.map((c) => c.nombre).join(', ')}.`, boton: 'Indicar', destino: 'centros', nivel: 'aviso' });
+  if (esConsultor && sinIndice.length > 0 && confirmadas > 0) pendientes.push({ icono: <Building2 size={18} />, texto: `Indique las estancias de: ${sinIndice.map((c) => c.nombre).join(', ')}.`, boton: 'Indicar', destino: 'consumos', nivel: 'aviso' });
   if (esConsultor && !inv.conjunto_factores && confirmadas > 0) pendientes.push({ icono: <Settings size={18} />, texto: 'Confirme la versión de factores de emisión del cálculo.', boton: 'Revisar', destino: 'ajustes', nivel: 'aviso' });
   if (esConsultor && !cerrado && confirmadas > 0 && porRevisar === 0 && pendientes.length === 0) pendientes.push({ icono: <Lock size={18} />, texto: 'Todo está al día: puede pasar a las comprobaciones de cierre.', boton: 'Cierre', destino: 'cierre', nivel: 'ok' });
   if (cerrado) pendientes.push({ icono: <Lock size={18} />, texto: `Cálculo ${inv.estado}. Sus datos están bloqueados.`, boton: 'Ver', destino: esConsultor ? 'cierre' : 'resultados', nivel: 'ok' });
@@ -807,14 +807,12 @@ const FormOrganizacion: React.FC<{ org?: Organizacion; centrosOrg?: Centro[]; us
           act: !!v.cnae.trim() && !!v.iae.trim(),
           cons: !!v.criterio && !!v.justificacion.trim(),
           resp: !!v.rNombre.trim() && !!v.rCargo.trim() && !!v.rEntidad.trim(),
-          acc: !!v.consultor.trim(),
         };
         const secciones: Array<{ id: keyof typeof ok; titulo: string; sub: string; icono: React.ReactNode }> = [
           { id: 'id', titulo: 'Identificación', sub: v.cif.trim() || 'Razón social y CIF', icono: <Building2 size={16} /> },
           { id: 'act', titulo: 'Actividad', sub: [v.cnae && `CNAE ${v.cnae}`, v.iae && `IAE ${v.iae}`].filter(Boolean).join(' · ') || 'Dirección, CNAE e IAE', icono: <FileText size={16} /> },
           { id: 'cons', titulo: 'Consolidación', sub: criterio?.titulo ?? 'Criterio ISO 14064-1', icono: <Gauge size={16} /> },
           { id: 'resp', titulo: 'Responsable', sub: v.rNombre.trim() || 'Quién firma el informe', icono: <FileCheck size={16} /> },
-          { id: 'acc', titulo: 'Acceso', sub: v.consultor.trim() || 'Consultor asignado', icono: <Lock size={16} /> },
         ];
         const hechas = secciones.filter((x) => ok[x.id]).length;
         const primeraPendiente = secciones.find((x) => !ok[x.id])?.id ?? 'id';
@@ -921,7 +919,6 @@ const FormOrganizacion: React.FC<{ org?: Organizacion; centrosOrg?: Centro[]; us
               <Campo etiqueta="Correo (opcional)"><input className={input} value={v.rEmail} onChange={f('rEmail')} /></Campo>
             </div>
           ),
-          acc: <Campo etiqueta="Correo del consultor (controla quién puede editar esta organización)"><input className={input} value={v.consultor} onChange={f('consultor')} /></Campo>,
         }} />;
       })()}
       <div className="sticky bottom-0 -mx-6 -mb-6 mt-5 px-6 py-3 bg-white border-t border-slate-200 flex items-center justify-end gap-2 rounded-b-2xl">
@@ -952,10 +949,10 @@ const Cuerpo: React.FC<{ secciones: Array<{ id: string; titulo: string; sub: str
         </div>
       </div>
       <div className="flex flex-col sm:flex-row gap-4">
-        <nav className="sm:w-52 shrink-0 flex sm:flex-col gap-1.5 overflow-x-auto" aria-label="Secciones">
+        <nav className="sm:w-52 shrink-0 flex sm:flex-col gap-1.5 overflow-x-auto p-1 -m-1" aria-label="Secciones">
           {secciones.map((x) => (
             <button key={x.id} type="button" onClick={() => setActiva(x.id)} aria-current={activa === x.id}
-              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left shrink-0 transition ${activa === x.id ? 'bg-brand-50 ring-2 ring-brand-600' : 'hover:bg-slate-50'}`}>
+              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left shrink-0 transition border-2 ${activa === x.id ? 'bg-brand-50 border-brand-600' : 'border-transparent hover:bg-slate-50'}`}>
               <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${ok[x.id] ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{ok[x.id] ? <CheckCircle2 size={16} /> : x.icono}</span>
               <span className="min-w-0"><span className="block text-xs font-bold text-slate-900">{x.titulo}</span><span className="block text-[11px] text-slate-500 truncate max-w-[130px]">{x.sub}</span></span>
             </button>
@@ -1074,19 +1071,14 @@ const PanelFactores: React.FC<{ inv: Inventario; elegido: ConjuntoElegido; abier
   );
 };
 
-// ───────────────────────────── Centros ─────────────────────────────
+// ───────────────────────────── Centros (estructurales de la organización) ─────────────────────────────
 const PanelCentros: React.FC<{
-  orgId: string; onEditar: (c: Centro) => void; centros: Centro[]; setCentros: (c: Centro[]) => void; inv?: Inventario; invCentros: InventarioCentro[]; abierto: boolean; onGuardado: () => void; falla: (e: unknown) => void;
-}> = ({ orgId, onEditar, centros, setCentros, inv, invCentros, abierto, onGuardado, falla }) => {
+  orgId: string; onEditar: (c: Centro) => void; centros: Centro[]; setCentros: (c: Centro[]) => void; falla: (e: unknown) => void;
+}> = ({ orgId, onEditar, centros, setCentros, falla }) => {
   const [nombre, setNombre] = useState(''); const [municipio, setMunicipio] = useState(''); const [isla, setIsla] = useState('Mallorca'); const [balear, setBalear] = useState(true);
   const crear = async () => {
     if (!nombre.trim()) return;
     try { const c = await huellaService.crearCentro({ organizacion_id: orgId, nombre: nombre.trim(), municipio, isla: balear ? isla : undefined, en_baleares: balear }); setCentros([...centros, c]); setNombre(''); setMunicipio(''); setAnadir(null); } catch (e) { falla(e); }
-  };
-  const guardar = async (c: Centro, cambios: Partial<InventarioCentro>) => {
-    if (!inv) return;
-    const base = invCentros.find((x) => x.centro_id === c.id) ?? { inventario_id: inv.id, centro_id: c.id, indice_actividad: 0, plantilla_media: 0 };
-    try { await huellaService.guardarInventarioCentro({ ...base, ...cambios }); onGuardado(); } catch (e) { falla(e); }
   };
   const [anadir, setAnadir] = useState<null | 'suite' | 'mano'>(null);
   const vinculados = useMemo(() => new Set(centros.map((c) => c.suite_hotel_id).filter(Boolean) as string[]), [centros]);
@@ -1158,32 +1150,43 @@ const PanelCentros: React.FC<{
           </ul>
         </div>
       )}
+    </div>
+  );
+};
 
-      <div className={card}>
-        <h2 className="text-sm font-bold text-slate-800">Periodo operativo e índice de actividad {inv ? `(${inv.anio})` : ''}</h2>
-        <p className="text-xs text-slate-600 mt-1 mb-3">Si un centro estuvo cerrado o abrió a mitad de año, indique su periodo. El índice (estancias) puede ser 0: los ratios solo se calculan cuando es mayor que 0. La plantilla media del año (de la empresa, según el listado de la Seguridad Social) es opcional y sirve para el ratio por trabajador.</p>
-        {!inv ? <p className="text-sm text-slate-600">Abra un cálculo para indicar estos datos.</p> : centros.length === 0 ? <p className="text-sm text-slate-600">Añada al menos un centro.</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-slate-600 border-b border-slate-200"><th className="py-2 pr-3">Centro</th><th className="pr-3">Operativo desde</th><th className="pr-3">Hasta</th><th className="pr-3">Estancias</th><th>Plantilla media</th></tr></thead>
-              <tbody>
-                {centros.map((c) => {
-                  const x = invCentros.find((y) => y.centro_id === c.id);
-                  return (
-                    <tr key={c.id} className="border-b border-slate-100">
-                      <td className="py-2 pr-3 font-semibold text-slate-800">{c.nombre}<span className="block text-[11px] font-normal text-slate-500">{[c.municipio, c.en_baleares ? c.isla : 'Fuera de Baleares'].filter(Boolean).join(' · ')}</span></td>
-                      <td className="pr-3"><input type="date" className={input} disabled={!abierto} defaultValue={x?.operativo_desde ?? ''} onBlur={(e) => guardar(c, { operativo_desde: e.target.value || null })} aria-label={`Desde ${c.nombre}`} /></td>
-                      <td className="pr-3"><input type="date" className={input} disabled={!abierto} defaultValue={x?.operativo_hasta ?? ''} onBlur={(e) => guardar(c, { operativo_hasta: e.target.value || null })} aria-label={`Hasta ${c.nombre}`} /></td>
-                      <td className="pr-3"><input type="number" min={0} className={input} disabled={!abierto} defaultValue={x?.indice_actividad ?? 0} onBlur={(e) => guardar(c, { indice_actividad: Math.max(0, Number(e.target.value) || 0) })} aria-label={`Estancias ${c.nombre}`} /></td>
-                      <td><input type="number" min={0} step="any" className={input} disabled={!abierto} defaultValue={x?.plantilla_media ?? 0} onBlur={(e) => guardar(c, { plantilla_media: Math.max(0, Number(e.target.value) || 0) })} aria-label={`Plantilla media ${c.nombre}`} /></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+// ───────────────────────────── Actividad anual (periodo operativo, estancias y plantilla) ─────────────────────────────
+const BloqueActividadAnual: React.FC<{
+  inv: Inventario; centros: Centro[]; invCentros: InventarioCentro[]; abierto: boolean; onGuardado: () => void; falla: (e: unknown) => void;
+}> = ({ inv, centros, invCentros, abierto, onGuardado, falla }) => {
+  const guardar = async (c: Centro, cambios: Partial<InventarioCentro>) => {
+    const base = invCentros.find((x) => x.centro_id === c.id) ?? { inventario_id: inv.id, centro_id: c.id, indice_actividad: 0, plantilla_media: 0 };
+    try { await huellaService.guardarInventarioCentro({ ...base, ...cambios }); onGuardado(); } catch (e) { falla(e); }
+  };
+  return (
+    <div className={card}>
+      <h2 className="text-sm font-bold text-slate-800">Periodo operativo, estancias y plantilla ({inv.anio})</h2>
+      <p className="text-xs text-slate-600 mt-1 mb-3">Datos anuales de actividad de cada centro para los ratios por estancia y por trabajador. Si importas de HS Manager Pro, las estancias se actualizan aquí automáticamente.</p>
+      {centros.length === 0 ? <p className="text-sm text-slate-600">Añada al menos un centro en «Organización y ajustes».</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-slate-600 border-b border-slate-200"><th className="py-2 pr-3">Centro</th><th className="pr-3">Operativo desde</th><th className="pr-3">Hasta</th><th className="pr-3">Estancias</th><th>Plantilla media</th></tr></thead>
+            <tbody>
+              {centros.map((c) => {
+                const x = invCentros.find((y) => y.centro_id === c.id);
+                return (
+                  <tr key={`${inv.id}-${c.id}`} className="border-b border-slate-100">
+                    <td className="py-2 pr-3 font-semibold text-slate-800">{c.nombre}<span className="block text-[11px] font-normal text-slate-500">{[c.municipio, c.en_baleares ? c.isla : 'Fuera de Baleares'].filter(Boolean).join(' · ')}</span></td>
+                    <td className="pr-3"><input type="date" className={input} disabled={!abierto} defaultValue={x?.operativo_desde ?? ''} onBlur={(e) => guardar(c, { operativo_desde: e.target.value || null })} aria-label={`Desde ${c.nombre}`} /></td>
+                    <td className="pr-3"><input type="date" className={input} disabled={!abierto} defaultValue={x?.operativo_hasta ?? ''} onBlur={(e) => guardar(c, { operativo_hasta: e.target.value || null })} aria-label={`Hasta ${c.nombre}`} /></td>
+                    <td className="pr-3"><input type="number" min={0} className={input} disabled={!abierto} defaultValue={x?.indice_actividad ?? 0} onBlur={(e) => guardar(c, { indice_actividad: Math.max(0, Number(e.target.value) || 0) })} aria-label={`Estancias ${c.nombre}`} /></td>
+                    <td><input type="number" min={0} step="any" className={input} disabled={!abierto} defaultValue={x?.plantilla_media ?? 0} onBlur={(e) => guardar(c, { plantilla_media: Math.max(0, Number(e.target.value) || 0) })} aria-label={`Plantilla media ${c.nombre}`} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };
@@ -3418,7 +3421,7 @@ const PanelResultados: React.FC<{ org: Organizacion; invs: Inventario[]; inv: In
         {kpi('Alcance 1 · emisiones directas', totales.kgCO2eAlcance1)}
         {kpi('Alcance 2 · electricidad', totales.kgCO2eAlcance2, 't CO₂e (criterio registro balear)')}
         {kpi('Total', totales.kgCO2eTotal)}
-        {kpi('Por estancia', indice > 0 ? ratio(totales.kgCO2eTotal, indice) * 1000 : 0, indice > 0 ? `kg CO₂e/estancia (${num(indice)} estancias)` : 'Indique estancias en Centros')}
+        {kpi('Por estancia', indice > 0 ? ratio(totales.kgCO2eTotal, indice) * 1000 : 0, indice > 0 ? `kg CO₂e/estancia (${num(indice)} estancias)` : 'Indique estancias en Consumos')}
         {plantilla > 0 && kpi('Por trabajador', ratio(totales.kgCO2eTotal, plantilla) * 1000, `kg CO₂e/trabajador (plantilla media ${num(plantilla, 2)})`)}
       </div>
       {(() => { const u = calcularIncertidumbre(resultados, factores, cfgIncR); return u.total.pct == null ? null : <p className="text-xs text-slate-600 -mt-2">Incertidumbre combinada: <strong>±{fmt(u.total.pct, 'porcentaje')} %</strong> ({u.total.valoracion?.toLowerCase()}) · principal fuente: {u.total.principal?.fuente ?? '—'}. Método 1 del IPCC; ajustable por línea en la tabla de consumos (icono del medidor).</p>; })()}

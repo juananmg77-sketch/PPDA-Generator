@@ -361,7 +361,7 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
                       <summary className="flex items-center gap-2 cursor-pointer list-none px-5 py-4 text-sm font-bold text-slate-800">
                         <ChevronRight size={15} className="transition-transform group-open:rotate-90 shrink-0 text-slate-500" />
                         <span>Factores de emisión del cálculo {inv.anio}</span>
-                        <span className="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{elegido.conjunto.version.replace('calculadora-', 'Calculadora ')}{inv.conjunto_factores ? ' · fijada' : ' · automática'}</span>
+                        <span className="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{elegido.conjunto.version === '2025-miteco' ? 'MITECO 2025 (ref.)' : elegido.conjunto.version.replace('calculadora-', 'Calculadora ')}{inv.conjunto_factores ? ' · fijada' : ' · automática'}</span>
                         <span className="text-[11px] font-normal text-slate-400">Opciones avanzadas</span>
                       </summary>
                       <div className="px-5 pb-5 [&>div]:!border-0 [&>div]:!shadow-none [&>div]:!p-0"><PanelFactores inv={inv} elegido={elegido} abierto={!!abierto && esConsultor} onElegir={elegirVersion} gasesUsados={Array.from(new Set(actividad.filter((a) => a.categoria === 'fugitiva').map((a) => a.fuente)))} onPca={ajustarPca} /></div>
@@ -2151,7 +2151,7 @@ const JUSTIFICACIONES_ANIO_BASE = [
 ] as const;
 
 const ANIOS_ANIO_BASE = Array.from({ length: new Date().getFullYear() - 2014 }, (_, i) => new Date().getFullYear() - i);
-const factoresPorAnioBase = (anio: number) => (anio >= 2024 ? `calculadora-2024.1@${anio}` : `calculadora-2023.2@${anio}`);
+const factoresPorAnioBase = (anio: number) => (anio >= 2025 ? `2025-miteco@${anio}` : anio >= 2024 ? `calculadora-2024.1@${anio}` : `calculadora-2023.2@${anio}`);
 
 const ModalAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; onOrg: (o: Organizacion) => void; onCerrar: () => void; falla: (e: unknown) => void }> = ({ org, onOrg, onCerrar, falla }) => {
   const d = org.anio_base_def;

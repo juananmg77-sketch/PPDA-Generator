@@ -83,5 +83,11 @@ export function leerNumeroEs(texto: string): { valor: number | null; ambiguo: bo
   return { valor: Number.isFinite(v) ? v : null, ambiguo };
 }
 
-/** «calculadora-2024.1@2024» → «Calculadora 2024.1»: el identificador técnico no se muestra al lector. */
-export const etiquetaConjunto = (id: string): string => { const m = /^calculadora-(\d{4}(?:\.\d+)?)(?:@\d{4})?$/i.exec(id); return m ? `Calculadora ${m[1]}` : id; };
+/** «calculadora-2024.1@2024» → «Calculadora 2024.1»; «2025-miteco@2025» → «MITECO 2025 (ref.)». */
+export const etiquetaConjunto = (id: string): string => {
+  const m = /^calculadora-(\d{4}(?:\.\d+)?)(?:@\d{4})?$/i.exec(id);
+  if (m) return `Calculadora ${m[1]}`;
+  const mm = /^(?:calculadora-)?(\d{4})-miteco(?:@\d{4})?$/i.exec(id);
+  if (mm) return `MITECO ${mm[1]} (ref.)`;
+  return id;
+};

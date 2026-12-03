@@ -12,6 +12,7 @@ export interface VersionFactores {
 }
 
 export const VERSIONES: VersionFactores[] = [
+  { id: '2025-miteco', etiqueta: 'MITECO 2025 (V32 · referencia hasta calculadora balear 2025)', cargar: async () => (await import('./datos/factores-miteco-2025.json')).default as unknown as DatosCalculadora },
   { id: '2024.1', etiqueta: 'Calculadora 2024.1 (hasta el año 2024)', cargar: async () => (await import('./datos/factores-calculadora-2024.1.json')).default as unknown as DatosCalculadora },
   { id: '2023.2', etiqueta: 'Calculadora 2023.2 (hasta el año 2023)', cargar: async () => (await import('./datos/factores-calculadora-2023.2.json')).default as unknown as DatosCalculadora },
 ];

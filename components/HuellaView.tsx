@@ -1097,11 +1097,11 @@ const PanelCentros: React.FC<{
     } catch (e) { falla(e); }
   };
   return (
-    <div className="space-y-4">
-      <div className={`${card} flex flex-wrap items-center gap-3`}>
+    <div className={card}>
+      <div className="flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-[200px]">
-          <h2 className="text-sm font-bold text-slate-800">Centros de trabajo</h2>
-          <p className="text-xs text-slate-600">{centros.length === 0 ? 'Todavía no hay centros: añada el primero.' : `${centros.length} centro${centros.length === 1 ? '' : 's'} registrado${centros.length === 1 ? '' : 's'}.`}</p>
+          <h2 className="text-sm font-bold text-slate-800">Centros de trabajo {centros.length > 0 ? `(${centros.length})` : ''}</h2>
+          <p className="text-xs text-slate-600">{centros.length === 0 ? 'Todavía no hay centros: añada el primero.' : `${centros.length} centro${centros.length === 1 ? '' : 's'} asociado${centros.length === 1 ? '' : 's'} a esta organización.`}</p>
         </div>
         <button className={btnP} onClick={() => setAnadir('suite')}><Plus size={14} /> Añadir centro</button>
       </div>
@@ -1134,21 +1134,18 @@ const PanelCentros: React.FC<{
       )}
 
       {centros.length > 0 && (
-        <div className={card}>
-          <h2 className="text-sm font-bold text-slate-800 mb-2">Centros registrados ({centros.length})</h2>
-          <ul className="divide-y divide-slate-100">
-            {centros.map((c) => (
-              <li key={c.id} className="py-2 flex items-center gap-3">
-                <Building2 size={16} className="text-slate-500" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-slate-800">{c.nombre}{c.suite_hotel_id && <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">HS Suite</span>}</p>
-                  <p className="text-[11px] text-slate-500 truncate">{[c.direccion, c.municipio, c.en_baleares ? c.isla : 'Fuera de Baleares', c.unidades_alojamiento != null ? `${c.unidades_alojamiento} unidades` : null].filter(Boolean).join(' · ') || 'Sin más datos'}</p>
-                </div>
-                <button className={btnS} onClick={() => onEditar(c)}><Pencil size={13} /> Editar</button>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul className="divide-y divide-slate-100 mt-3 pt-2 border-t border-slate-100">
+          {centros.map((c) => (
+            <li key={c.id} className="py-2 flex items-center gap-3">
+              <Building2 size={16} className="text-slate-500 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-slate-800">{c.nombre}{c.suite_hotel_id && <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">HS Suite</span>}</p>
+                <p className="text-[11px] text-slate-500 truncate">{[c.direccion, c.municipio, c.en_baleares ? c.isla : 'Fuera de Baleares', c.unidades_alojamiento != null ? `${c.unidades_alojamiento} unidades` : null].filter(Boolean).join(' · ') || 'Sin más datos'}</p>
+              </div>
+              <button className={btnS} onClick={() => onEditar(c)}><Pencil size={13} /> Editar</button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -2129,12 +2126,23 @@ function useAnioBase(org: Organizacion, inv: Inventario, invs: Inventario[], cen
   return { def, cfg, actual, base, anterior: externos.anterior, decision, evaluacion, paraInforme };
 }
 
+const JUSTIFICACIONES_ANIO_BASE = [
+  'Primer año con datos completos y verificados, representativo de la actividad habitual.',
+  'Primer año con inventario completo de huella de carbono de la organización.',
+  'Año de referencia del Registro balear de huella de carbono (Decreto 48/2021).',
+  'Primer ejercicio completo tras cambios estructurales o reforma del establecimiento.',
+  'Año representativo previo al inicio del plan de reducción de emisiones.',
+] as const;
+
 const ModalAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; onOrg: (o: Organizacion) => void; onCerrar: () => void; falla: (e: unknown) => void }> = ({ org, invs, onOrg, onCerrar, falla }) => {
   const d = org.anio_base_def;
   const [modo, setModo] = useState<'inventario' | 'manual'>(d && !d.inventarioId ? 'manual' : 'inventario');
   const [invId, setInvId] = useState(d?.inventarioId ?? invs[0]?.id ?? '');
   const m = d?.manual;
-  const [f, setF] = useState({ anio: String(d?.anio ?? ''), c1: m ? String(m.porCategoria[1] ?? 0).replace('.', ',') : '', c2: m ? String(m.porCategoria[2] ?? 0).replace('.', ',') : '', est: m?.estancias ? String(m.estancias) : '', plan: m?.plantilla ? String(m.plantilla).replace('.', ',') : '', fid: m?.factoresId ?? '', centros: (m?.centros ?? []).join(', '), origen: d?.origen ?? '', evid: d?.evidenciaUrl ?? '', just: d?.justificacion ?? '' });
+  const justInicial = d?.justificacion ?? JUSTIFICACIONES_ANIO_BASE[0];
+  const esPredef = (JUSTIFICACIONES_ANIO_BASE as readonly string[]).includes(justInicial);
+  const [justOpcion, setJustOpcion] = useState<string>(esPredef ? justInicial : '__otra__');
+  const [f, setF] = useState({ anio: String(d?.anio ?? ''), c1: m ? String(m.porCategoria[1] ?? 0).replace('.', ',') : '', c2: m ? String(m.porCategoria[2] ?? 0).replace('.', ',') : '', est: m?.estancias ? String(m.estancias) : '', plan: m?.plantilla ? String(m.plantilla).replace('.', ',') : '', fid: m?.factoresId ?? '', centros: (m?.centros ?? []).join(', '), origen: d?.origen ?? '', just: justInicial });
   const [ev, setEv] = useState<{ path: string; nombre: string } | null>(d?.evidenciaPath ? { path: d.evidenciaPath, nombre: d.evidenciaNombre ?? 'informe' } : null);
   const [porFuente, setPorFuente] = useState<Record<string, number>>(m?.porFuente ?? {});
   const [leyendo, setLeyendo] = useState(false);
@@ -2157,15 +2165,21 @@ const ModalAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; onOrg: (o
         setPorFuente(resumen.porFuente);
         setF((x) => ({ ...x, anio: resumen.anio ? String(resumen.anio) : x.anio, c1: fmtLibre(resumen.porCategoria[1] ?? 0, 2).replace(/\./g, ''), c2: fmtLibre(resumen.porCategoria[2] ?? 0, 2).replace(/\./g, ''),
           est: resumen.estancias ? String(resumen.estancias) : x.est, plan: resumen.plantilla ? String(resumen.plantilla).replace('.', ',') : x.plan, fid: resumen.factoresId ?? x.fid, centros: resumen.centros ? resumen.centros.join(', ') : x.centros,
-          origen: x.origen || `Informe de huella${resumen.anio ? ` ${resumen.anio}` : ''}${l.organizacion ? ` de ${l.organizacion}` : ''}${l.verificador ? `, verificado por ${l.verificador}` : ''}${l.referenciaVerificacion ? ` (ref. ${l.referenciaVerificacion})` : ''}`.trim() }));
+          origen: x.origen || `Informe de huella${resumen.anio ? ` ${resumen.anio}` : ''}${l.organizacion ? ` de ${l.organizacion}` : ''}${l.verificador ? `, verificado por ${l.verificador}` : ''}${l.referenciaVerificacion && l.referenciaVerificacion !== 'null' ? ` (ref. ${l.referenciaVerificacion})` : ''}`.trim() }));
       }
     } catch (e) { falla(e); } finally { setLeyendo(false); }
   };
   const def = (): AnioBaseDef => modo === 'inventario'
-    ? { anio: inv?.anio ?? 0, inventarioId: invId, origen: f.origen.trim() || null, evidenciaUrl: f.evid.trim() || null, evidenciaNombre: ev?.nombre ?? null, evidenciaPath: ev?.path ?? null, justificacion: f.just.trim(), definidoEn: new Date().toISOString().slice(0, 10) }
-    : { anio: Number(f.anio), inventarioId: null, manual: { anio: Number(f.anio), porCategoria: { 1: num(f.c1) || 0, 2: num(f.c2) || 0 }, total: (num(f.c1) || 0) + (num(f.c2) || 0), porFuente, estancias: f.est ? num(f.est) : null, plantilla: f.plan ? num(f.plan) : null, factoresId: f.fid.trim() || null, centros: f.centros.trim() ? f.centros.split(',').map((x) => x.trim()).filter(Boolean) : null, factores: null }, origen: f.origen.trim() || null, evidenciaUrl: f.evid.trim() || null, evidenciaNombre: ev?.nombre ?? null, evidenciaPath: ev?.path ?? null, justificacion: f.just.trim(), definidoEn: new Date().toISOString().slice(0, 10) };
+    ? { anio: inv?.anio ?? 0, inventarioId: invId, origen: f.origen.trim() || null, evidenciaUrl: null, evidenciaNombre: ev?.nombre ?? null, evidenciaPath: ev?.path ?? null, justificacion: f.just.trim(), definidoEn: new Date().toISOString().slice(0, 10) }
+    : { anio: Number(f.anio), inventarioId: null, manual: { anio: Number(f.anio), porCategoria: { 1: num(f.c1) || 0, 2: num(f.c2) || 0 }, total: (num(f.c1) || 0) + (num(f.c2) || 0), porFuente, estancias: f.est ? num(f.est) : null, plantilla: f.plan ? num(f.plan) : null, factoresId: f.fid.trim() || null, centros: f.centros.trim() ? f.centros.split(',').map((x) => x.trim()).filter(Boolean) : null, factores: null }, origen: f.origen.trim() || null, evidenciaUrl: null, evidenciaNombre: ev?.nombre ?? null, evidenciaPath: ev?.path ?? null, justificacion: f.just.trim(), definidoEn: new Date().toISOString().slice(0, 10) };
   const previa = def();
-  const incid = validarAnioBase(previa);
+  const incid: string[] = [];
+  if (!(previa.anio >= 2007 && previa.anio <= 2100)) incid.push('Indique un año base válido.');
+  if (!previa.justificacion?.trim()) incid.push('Seleccione o escriba la justificación de la elección del año base.');
+  if (modo === 'manual' && previa.manual) {
+    if (!(previa.manual.total > 0)) incid.push('Indique al menos las emisiones de Categoría 1 o Categoría 2.');
+    incid.push(...coherenciaAnioBase(previa.manual));
+  }
   const guardar = async () => {
     setGuardando(true);
     try {
@@ -2174,39 +2188,59 @@ const ModalAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; onOrg: (o
   };
   return (
     <Modal titulo="Año base de la organización" onCerrar={onCerrar}>
-      <div className="space-y-3 text-xs max-h-[70vh] overflow-y-auto pr-1">
-        <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-3">
-          <p className="font-semibold text-blue-900 mb-1">¿Tiene el informe del año base en PDF?</p>
-          <p className="text-[11px] text-blue-800 mb-2">Súbalo y la IA propone los datos (año, categorías 1 y 2, estancias, plantilla, factores, centros y fuentes). El informe queda como evidencia. Compruebe cada dato antes de guardar.</p>
-          <input type="file" accept="application/pdf,image/*" className="block w-full text-xs" disabled={leyendo} onChange={(e) => void subirYLeer(e.target.files?.[0] ?? null)} aria-label="Informe del año base" />
-          {leyendo && <p className="mt-2 text-blue-900"><Loader2 size={13} className="inline animate-spin mr-2" />Subiendo y leyendo el informe con IA (puede tardar un minuto)…</p>}
-          {ev && !leyendo && <p className="mt-2 text-blue-900">Evidencia: <strong>{ev.nombre}</strong></p>}
-          {avisosLectura.length > 0 && <ul className="mt-2 text-[11px] text-amber-900 bg-amber-50 rounded-lg px-3 py-2 list-disc pl-5">{avisosLectura.map((x, i) => <li key={i}>{x}</li>)}</ul>}
-        </div>
+      <div className="space-y-3 text-xs max-h-[72vh] overflow-y-auto pr-1">
         <div className="flex gap-4">
-          <label className="flex items-center gap-2 font-semibold"><input type="radio" checked={modo === 'inventario'} onChange={() => setModo('inventario')} /> Vincular a un inventario existente</label>
-          <label className="flex items-center gap-2 font-semibold"><input type="radio" checked={modo === 'manual'} onChange={() => setModo('manual')} /> Introducir los datos a mano</label>
+          <label className="flex items-center gap-2 font-semibold"><input type="radio" checked={modo === 'inventario'} onChange={() => setModo('inventario')} /> Usar un cálculo existente</label>
+          <label className="flex items-center gap-2 font-semibold"><input type="radio" checked={modo === 'manual'} onChange={() => setModo('manual')} /> Introducir datos / subir PDF</label>
         </div>
         {modo === 'inventario' ? (
-          <label className="block font-semibold text-slate-600">Inventario del año base
+          <label className="block font-semibold text-slate-600">Cálculo del año base
             <select className={`${input} mt-1`} value={invId} onChange={(e) => setInvId(e.target.value)} aria-label="Inventario del año base">{invs.map((i) => <option key={i.id} value={i.id}>{i.anio} · {i.estado}</option>)}</select>
           </label>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <label className="font-semibold text-slate-600">Año<input className={`${input} mt-1`} value={f.anio} onChange={(e) => setF({ ...f, anio: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600">Conjunto de factores usado<input className={`${input} mt-1`} value={f.fid} placeholder="Ej.: calculadora-2019" onChange={(e) => setF({ ...f, fid: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600">Categoría 1 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c1} onChange={(e) => setF({ ...f, c1: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600">Categoría 2 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c2} onChange={(e) => setF({ ...f, c2: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600">Estancias<input inputMode="numeric" className={`${input} mt-1`} value={f.est} onChange={(e) => setF({ ...f, est: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600">Plantilla media<input inputMode="decimal" className={`${input} mt-1`} value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600 col-span-2">Centros incluidos (separados por comas; permite evaluar el cambio de límites)<input className={`${input} mt-1`} value={f.centros} onChange={(e) => setF({ ...f, centros: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600 col-span-2">Origen de los datos *<input className={`${input} mt-1`} value={f.origen} placeholder="Ej.: informe de huella 2019 verificado por…" onChange={(e) => setF({ ...f, origen: e.target.value })} /></label>
-            <label className="font-semibold text-slate-600 col-span-2">Evidencia: enlace *<input className={`${input} mt-1`} value={f.evid} onChange={(e) => setF({ ...f, evid: e.target.value })} /></label>
+          <div className="space-y-3">
+            <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5">
+              <p className="font-semibold text-blue-900 mb-1">Opcional: leer datos desde el informe PDF del año base</p>
+              <input type="file" accept="application/pdf,image/*" className="block w-full text-xs" disabled={leyendo} onChange={(e) => void subirYLeer(e.target.files?.[0] ?? null)} aria-label="Informe del año base" />
+              {leyendo && <p className="mt-1.5 text-blue-900"><Loader2 size={13} className="inline animate-spin mr-1.5" />Leyendo informe con IA…</p>}
+              {ev && !leyendo && <p className="mt-1.5 text-blue-900">Adjunto: <strong>{ev.nombre}</strong></p>}
+              {avisosLectura.length > 0 && <ul className="mt-2 text-[11px] text-amber-900 bg-amber-50 rounded-lg px-3 py-2 list-disc pl-5">{avisosLectura.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <label className="font-semibold text-slate-600">Año *<input className={`${input} mt-1`} value={f.anio} placeholder="2023" onChange={(e) => setF({ ...f, anio: e.target.value })} /></label>
+              <label className="font-semibold text-slate-600">Categoría 1 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c1} onChange={(e) => setF({ ...f, c1: e.target.value })} /></label>
+              <label className="font-semibold text-slate-600">Categoría 2 (t CO₂e)<input inputMode="decimal" className={`${input} mt-1`} value={f.c2} onChange={(e) => setF({ ...f, c2: e.target.value })} /></label>
+              <label className="font-semibold text-slate-600">Estancias<input inputMode="numeric" className={`${input} mt-1`} value={f.est} onChange={(e) => setF({ ...f, est: e.target.value })} /></label>
+              <label className="font-semibold text-slate-600">Plantilla media<input inputMode="decimal" className={`${input} mt-1`} value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} /></label>
+              <label className="font-semibold text-slate-600">Factores usados<input className={`${input} mt-1`} value={f.fid} placeholder="calculadora-2023.2" onChange={(e) => setF({ ...f, fid: e.target.value })} /></label>
+            </div>
+            <details className="rounded-lg border border-slate-200 px-3 py-2 bg-slate-50/60">
+              <summary className="cursor-pointer font-semibold text-slate-600">Datos adicionales (opcional)</summary>
+              <div className="grid grid-cols-1 gap-2.5 mt-2">
+                <label className="font-semibold text-slate-600">Centros incluidos (separados por comas)<input className={`${input} mt-1`} value={f.centros} onChange={(e) => setF({ ...f, centros: e.target.value })} /></label>
+                <label className="font-semibold text-slate-600">Nota / procedencia<input className={`${input} mt-1`} value={f.origen} placeholder="Ej.: Informe verificado 2023" onChange={(e) => setF({ ...f, origen: e.target.value })} /></label>
+              </div>
+            </details>
           </div>
         )}
         <label className="block font-semibold text-slate-600">Justificación de la elección del año base *
-          <textarea className={`${input} mt-1`} rows={3} value={f.just} placeholder="Ej.: primer año con datos completos y verificados, representativo de la actividad habitual." onChange={(e) => setF({ ...f, just: e.target.value })} />
+          <select
+            className={`${input} mt-1`}
+            value={justOpcion}
+            onChange={(e) => {
+              const val = e.target.value;
+              setJustOpcion(val);
+              if (val !== '__otra__') setF({ ...f, just: val });
+              else if ((JUSTIFICACIONES_ANIO_BASE as readonly string[]).includes(f.just)) setF({ ...f, just: '' });
+            }}
+          >
+            {JUSTIFICACIONES_ANIO_BASE.map((op) => <option key={op} value={op}>{op}</option>)}
+            <option value="__otra__">Otra (escribir a mano)…</option>
+          </select>
         </label>
+        {justOpcion === '__otra__' && (
+          <textarea className={input} rows={2} value={f.just} placeholder="Indique el motivo de la elección del año base." onChange={(e) => setF({ ...f, just: e.target.value })} />
+        )}
         {incid.length > 0 && <ul className="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-3 py-2 list-disc pl-5">{incid.map((x, i) => <li key={i}>{x}</li>)}</ul>}
       </div>
       <div className="flex justify-end gap-2 mt-4"><button className={btnS} onClick={onCerrar}>Cancelar</button><button className={btnP} onClick={guardar} disabled={guardando || incid.length > 0}>{guardando ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Guardar año base</button></div>
@@ -2222,14 +2256,12 @@ const PanelAnioBase: React.FC<{ org: Organizacion; invs: Inventario[]; ab: Retur
   return (
     <div className={card}>
       <div className="flex items-center gap-3 mb-1"><h2 className="flex-1 text-sm font-bold text-slate-800">Año base de la organización</h2><button className={btnS} onClick={() => setModal(true)}><Pencil size={14} /> {d ? 'Cambiar año base' : 'Definir año base'}</button></div>
-      <p className="text-xs text-slate-600 mb-2">Año de referencia para comparar y para el plan de reducción (ISO 14064-1, 5.3 y 6.4). Vale para todos los inventarios de la organización.</p>
       {d ? (
-        <div className="text-xs text-slate-700 space-y-1">
-          <p><strong>{d.anio}</strong> · {d.inventarioId ? 'vinculado a un inventario del sistema' : 'datos introducidos a mano'}{ab.base ? ` · ${fmtOpc(ab.base.total, 'tCO2e')} t CO₂e` : ' · sin datos'}</p>
-          <p><span className="font-semibold">Justificación:</span> {d.justificacion}</p>
-          {!d.inventarioId && <p><span className="font-semibold">Origen:</span> {d.origen} {d.evidenciaUrl ? <a className="underline text-brand-700" href={d.evidenciaUrl} target="_blank" rel="noreferrer">evidencia</a> : d.evidenciaNombre ? `· evidencia: ${d.evidenciaNombre}` : ''}</p>}
+        <div className="text-xs text-slate-700 space-y-1 mt-1">
+          <p><strong>{d.anio}</strong> · {d.inventarioId ? 'cálculo del sistema' : 'datos manuales'}{ab.base ? ` · ${fmtOpc(ab.base.total, 'tCO2e')} t CO₂e` : ''}</p>
+          <p className="text-slate-600">{d.justificacion}</p>
         </div>
-      ) : <p className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2">No se ha definido el año base: el informe dirá que no existe inventario del año base.</p>}
+      ) : <p className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2 mt-1">No se ha definido el año base.</p>}
       <details className="mt-4 border-t border-slate-100 pt-3">
         <summary className="cursor-pointer text-xs font-semibold text-slate-700 mb-2">Reglas de recálculo del año base <span className="font-normal text-slate-500">· umbral {c.umbral} %</span></summary>
         <div className="flex flex-wrap items-end gap-4 text-xs mt-2">

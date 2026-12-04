@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CloudDownload, Loader2, Search, CheckCircle2, AlertTriangle, X, RefreshCw } from 'lucide-react';
 import type { Plan } from '../circularidad/plan';
 
@@ -13,6 +13,7 @@ interface HsmGreenResponse {
   ok: boolean; error?: string;
   hotel: { id: number; name: string; groupName?: string };
   year: number;
+  availableYears?: number[];
   ocupacion: { paxTotal: number; habTotal: number };
   programs: HsmProgram[];
   wastePrograms: HsmProgram[];
@@ -72,8 +73,13 @@ function construirPropuestas(d: HsmGreenResponse): CampoPropuesto[] {
   }
 
   // AL1: Productos km0 (€) y gasto total en alimentos y bebidas (€)
-  const km0 = food.find((p) => /km\s*0|local|balear/i.test(`${p.typeName} ${p.name}`));
-  const compra = food.find((p) => p.id !== km0?.id && /compra|aliment|a&b|bebida/i.test(`${p.typeName} ${p.name}`));
+  // Excluir expresamente contadores de Desperdicio Alimentario / mermas que también viven en el área Alimentos
+  const RE_DESP_ALIM = /desperdicio|merma|food\s*waste|residuo|org[aá]nic|sobra/i;
+  const foodCompras = food.filter((p) => !RE_DESP_ALIM.test(`${p.typeName} ${p.name}`));
+  const km0 = foodCompras.find((p) => /km\s*0|local|balear/i.test(`${p.typeName} ${p.name}`));
+  const compra =
+    foodCompras.find((p) => p.id !== km0?.id && /compra|total|a&b|bebida|facturaci[oó]n/i.test(`${p.typeName} ${p.name}`))
+    ?? foodCompras.find((p) => p.id !== km0?.id && /€|eur/i.test(p.unit));
   if (km0 && km0.totalConsumption > 0) {
     out.push({
       clave: 'km0_eur', etiqueta: 'Gasto en productos km 0', indicador: 'AL1', unidad: '€',
@@ -110,6 +116,7 @@ export const ImportarHsManagerCircularidadModal: React.FC<{
   const [resultado, setResultado] = useState<HsmGreenResponse | null>(null);
   const [propuestas, setPropuestas] = useState<CampoPropuesto[]>([]);
   const [actPernoct, setActPernoct] = useState(true);
+  const autoSearchedRef = useRef(false);
 
   const comprobar = async () => {
     setError(null);
@@ -120,11 +127,12 @@ export const ImportarHsManagerCircularidadModal: React.FC<{
   };
   useEffect(() => { comprobar(); }, []);
 
-  const buscarHoteles = async () => {
-    if (!busqueda.trim()) return;
+  const buscarHoteles = async (texto?: string) => {
+    const q = (texto ?? busqueda).trim();
+    if (!q) return;
     setCargando(true); setError(null);
     try {
-      const r = await fetch(`${CONNECTOR_URL}/hsm-hotels?q=${encodeURIComponent(busqueda.trim())}`);
+      const r = await fetch(`${CONNECTOR_URL}/hsm-hotels?q=${encodeURIComponent(q)}`);
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || `Error ${r.status}`);
       setHoteles(d.hotels || []);
@@ -133,11 +141,20 @@ export const ImportarHsManagerCircularidadModal: React.FC<{
     finally { setCargando(false); }
   };
 
-  const consultar = async (hObj?: HsmHotel) => {
+  useEffect(() => {
+    if (connectorOk && (plan.ficha.nombre || '').trim() && !autoSearchedRef.current) {
+      autoSearchedRef.current = true;
+      buscarHoteles(plan.ficha.nombre);
+    }
+  }, [connectorOk, plan.ficha.nombre]);
+
+  const consultar = async (hObj?: HsmHotel, anioOverride?: number) => {
     const h = hObj || hotelSel;
+    const targetYear = anioOverride ?? anioCons;
+    if (anioOverride !== undefined) setAnioCons(anioOverride);
     setCargando(true); setError(null);
     try {
-      const payload = h ? { hotelId: h.id, hotelQuery: h.name, year: anioCons } : { hotelQuery: busqueda.trim(), year: anioCons };
+      const payload = h ? { hotelId: h.id, hotelQuery: h.name, year: targetYear } : { hotelQuery: busqueda.trim(), year: targetYear };
       const r = await fetch(`${CONNECTOR_URL}/sync-hsgreen`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
@@ -191,7 +208,7 @@ export const ImportarHsManagerCircularidadModal: React.FC<{
             Hotel en HS Manager Pro
             <div className="flex gap-1.5 mt-1">
               <input className="flex-1 rounded-lg border border-slate-300 px-2.5 py-2 text-xs" value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setHotelSel(null); }} placeholder="Ej.: Lindner Portals…" onKeyDown={(e) => { if (e.key === 'Enter') buscarHoteles(); }} />
-              <button className="px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold inline-flex items-center gap-1" disabled={cargando || connectorOk === false} onClick={buscarHoteles}><Search size={13} /> Buscar</button>
+              <button className="px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold inline-flex items-center gap-1" disabled={cargando || connectorOk === false} onClick={() => buscarHoteles()}><Search size={13} /> Buscar</button>
             </div>
           </label>
           <label className="md:col-span-5 text-xs font-semibold text-slate-700">
@@ -220,7 +237,24 @@ export const ImportarHsManagerCircularidadModal: React.FC<{
         {resultado && (
           <div className="space-y-4">
             <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-blue-950">{resultado.hotel.name} · {resultado.year}</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-bold text-blue-950">{resultado.hotel.name} · {resultado.year}</span>
+                {resultado.availableYears && resultado.availableYears.length > 1 && (
+                  <div className="inline-flex items-center gap-1">
+                    {resultado.availableYears.slice(0, 5).map((y) => (
+                      <button
+                        key={y}
+                        type="button"
+                        disabled={cargando}
+                        onClick={() => { if (y !== resultado.year) consultar(hotelSel || { id: resultado.hotel.id, name: resultado.hotel.name }, y); }}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${y === resultado.year ? 'bg-blue-700 text-white' : 'bg-white text-blue-800 border border-blue-300 hover:bg-blue-100'}`}
+                      >
+                        {y}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               {resultado.ocupacion.paxTotal > 0 && (
                 <label className="inline-flex items-center gap-2 text-blue-950 font-medium cursor-pointer">
                   <input type="checkbox" checked={actPernoct} onChange={(e) => setActPernoct(e.target.checked)} />

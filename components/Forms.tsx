@@ -53,37 +53,44 @@ function mapFichaToHotelData(ficha: any, current: HotelData): HotelData {
     tienePuntoPesaje: false,
   }));
 
+  const hasText = (v?: string | null) => Boolean(v && v.trim());
+  const hasPos = (v?: number | null) => typeof v === 'number' && v > 0;
+
   return {
     ...current,
-    nombreComercial: h.nombre_hotel ?? current.nombreComercial,
-    razonSocial:     h.titular ?? current.razonSocial,
-    cif:             h.cif ?? current.cif,
-    direccion:       h.direccion_completa ?? current.direccion,
+    nombreComercial: h.nombre_hotel || current.nombreComercial,
+    // Dirección siempre se actualiza desde la ficha si viene informada
+    direccion:       h.direccion_completa || current.direccion,
     codigoPostal:    cp || current.codigoPostal,
-    municipio:       h.municipio ?? current.municipio,
-    provincia:       h.ccaa ?? current.provincia,
-    numHabitaciones: h.num_habitaciones ?? current.numHabitaciones,
-    capacidadMax:    h.num_plazas ?? current.capacidadMax,
-    ...(team.length > 0 ? { team } : {}),
-    ...(areas.length > 0 ? { areas } : {}),
+    municipio:       h.municipio || current.municipio,
+    provincia:       h.ccaa || current.provincia,
+    // Resto de campos: mantener lo que ya haya introducido el consultor
+    razonSocial:     hasText(current.razonSocial) ? current.razonSocial : (h.titular ?? current.razonSocial),
+    cif:             hasText(current.cif) ? current.cif : (h.cif ?? current.cif),
+    numHabitaciones: hasPos(current.numHabitaciones) ? current.numHabitaciones : (h.num_habitaciones ?? current.numHabitaciones),
+    capacidadMax:    hasPos(current.capacidadMax) ? current.capacidadMax : (h.num_plazas ?? current.capacidadMax),
+    ...(!(current.team && current.team.length > 0) && team.length > 0 ? { team } : {}),
+    ...(!(current.areas && current.areas.length > 0) && areas.length > 0 ? { areas } : {}),
   };
 }
 
 interface HsSearchProps {
+  value: string;
+  onTextChange: (val: string) => void;
   onImport: (data: HotelData) => void;
   currentData: HotelData;
+  placeholder?: string;
 }
 
-const HsHotelSearch: React.FC<HsSearchProps> = ({ onImport, currentData }) => {
-  const [query, setQuery]       = useState('');
+const HsHotelNameInput: React.FC<HsSearchProps> = ({ value, onTextChange, onImport, currentData, placeholder = 'Hotel Ejemplo (busca en BBDD HS Consulting…)' }) => {
   const [results, setResults]   = useState<HsHotelResult[]>([]);
   const [open, setOpen]         = useState(false);
   const [searching, setSearching] = useState(false);
   const [loading, setLoading]   = useState(false);
   const [imported, setImported] = useState(false);
+  const [userTyped, setUserTyped] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // Close on outside click (use mousedown but ignore if target is inside)
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
@@ -93,10 +100,10 @@ const HsHotelSearch: React.FC<HsSearchProps> = ({ onImport, currentData }) => {
   }, []);
 
   const search = useCallback(async (q: string) => {
-    if (q.length < 2) { setResults([]); setOpen(false); return; }
+    if (q.trim().length < 2) { setResults([]); setOpen(false); return; }
     setSearching(true);
     try {
-      const res = await fetch(`${HS_API_BASE}/buscar?q=${encodeURIComponent(q)}&limit=10`, { headers: hsHeaders });
+      const res = await fetch(`${HS_API_BASE}/buscar?q=${encodeURIComponent(q.trim())}&limit=10`, { headers: hsHeaders });
       const json = await res.json();
       const list: HsHotelResult[] = Array.isArray(json) ? json : (json.data ?? json.results ?? []);
       setResults(list);
@@ -106,47 +113,65 @@ const HsHotelSearch: React.FC<HsSearchProps> = ({ onImport, currentData }) => {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => search(query), 300);
+    if (!userTyped) return;
+    const t = setTimeout(() => search(value), 300);
     return () => clearTimeout(t);
-  }, [query, search]);
+  }, [value, userTyped, search]);
 
   const handleSelect = async (hotel: HsHotelResult) => {
     setOpen(false);
-    setQuery(hotel.label);
+    setUserTyped(false);
     setLoading(true);
     try {
       const res = await fetch(`${HS_API_BASE}/ficha-desperdicio?hotel_id=${hotel.value}`, { headers: hsHeaders });
       const ficha = await res.json();
       onImport(mapFichaToHotelData(ficha, currentData));
       setImported(true);
-      setTimeout(() => setImported(false), 3000);
-    } catch (e) { alert('Error al cargar los datos del hotel.'); }
+      setTimeout(() => setImported(false), 3500);
+    } catch { alert('Error al cargar los datos del hotel.'); }
     finally { setLoading(false); }
   };
 
   return (
-    <div ref={ref} className="relative mb-5">
-      <div className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2.5 transition-all ${open ? 'border-brand-400 bg-white' : 'border-dashed border-brand-200 bg-brand-50 hover:border-brand-300'}`}>
-        <Database size={15} className="text-brand-500 flex-shrink-0" />
+    <div ref={ref} className="relative">
+      <div className="relative flex items-center">
         <input
           type="text"
-          value={query}
-          onChange={e => { setQuery(e.target.value); setImported(false); }}
-          placeholder="Buscar hotel en BBDD HS Consulting…"
-          className="flex-1 bg-transparent text-sm text-slate-700 placeholder-brand-300 focus:outline-none"
+          value={value}
+          onChange={e => { setUserTyped(true); setImported(false); onTextChange(e.target.value); }}
+          onFocus={() => { if (results.length > 0) setOpen(true); }}
+          placeholder={placeholder}
+          className={`${inputClass} pr-16`}
         />
-        {loading ? <RefreshCw size={14} className="animate-spin text-brand-500" /> :
-         imported ? <CheckCircle2 size={14} className="text-green-500" /> :
-         searching ? <RefreshCw size={14} className="animate-spin text-slate-400" /> :
-         <Search size={14} className="text-slate-400" />}
+        <div className="absolute right-2 flex items-center gap-1">
+          {loading ? (
+            <RefreshCw size={14} className="animate-spin text-brand-500" />
+          ) : imported ? (
+            <CheckCircle2 size={14} className="text-green-600" />
+          ) : searching ? (
+            <RefreshCw size={14} className="animate-spin text-slate-400" />
+          ) : (
+            <button
+              type="button"
+              onClick={() => { setUserTyped(true); search(value); }}
+              title="Buscar en BBDD HS Consulting"
+              className="p-1 rounded-md text-brand-500 hover:bg-brand-50 transition-colors"
+            >
+              <Database size={14} />
+            </button>
+          )}
+        </div>
       </div>
-      {imported && <p className="mt-1 text-xs text-green-600 font-medium pl-1">✓ Datos importados — puedes editarlos antes de guardar</p>}
+      {imported && <p className="mt-1 text-[11px] text-green-600 font-medium">✓ Datos vinculados (se mantienen los campos ya rellenados)</p>}
       {open && results.length > 0 && (
         <div className="absolute z-50 top-full mt-1 left-0 right-0 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden max-h-64 overflow-y-auto">
+          <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+            <Database size={11} className="text-brand-500" /> BBDD HS Consulting
+          </div>
           {results.map(h => (
-            <button key={h.value}
+            <button key={h.value} type="button"
               onMouseDown={e => { e.preventDefault(); handleSelect(h); }}
-              className="w-full text-left px-4 py-3 hover:bg-brand-50 border-b border-slate-50 last:border-0 transition-colors">
+              className="w-full text-left px-3.5 py-2.5 hover:bg-brand-50 border-b border-slate-50 last:border-0 transition-colors">
               <p className="text-sm font-bold text-slate-900">{h.label || '—'}</p>
               <p className="text-xs text-slate-400 mt-0.5">
                 {[h.cadena_hotelera, h.municipio, h.isla, h.pais].filter(Boolean).join(' · ')}
@@ -497,7 +522,12 @@ export const HotelListForm: React.FC<HotelListFormProps> = ({ hotels, setHotels 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 border-b border-slate-200 pb-6">
                     <div>
                         <label className={labelClass}>Nombre Comercial</label>
-                        <input type="text" value={tempHotel.nombreComercial} onChange={e => setTempHotel({...tempHotel, nombreComercial: e.target.value})} className={inputClass} />
+                        <HsHotelNameInput
+                          value={tempHotel.nombreComercial}
+                          onTextChange={(val) => setTempHotel({ ...tempHotel, nombreComercial: val })}
+                          currentData={tempHotel}
+                          onImport={setTempHotel}
+                        />
                     </div>
                     <div>
                         <label className={labelClass}>Categoría</label>
@@ -725,11 +755,6 @@ export const GeneralForm: React.FC<GeneralFormProps> = ({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-4">
 
-      {/* ── Buscador BBDD HS ── */}
-      <div className="md:col-span-2">
-        <HsHotelSearch currentData={data} onImport={onChange} />
-      </div>
-
       <div className={sectionClass}>
         <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-2">
             <div className="flex items-center gap-2">
@@ -759,7 +784,12 @@ export const GeneralForm: React.FC<GeneralFormProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div>
                 <label className={labelClass}>Nombre Comercial</label>
-                <input type="text" value={data.nombreComercial} onChange={(e) => handleChange('nombreComercial', e.target.value)} className={inputClass} placeholder="Hotel Ejemplo" />
+                <HsHotelNameInput
+                  value={data.nombreComercial}
+                  onTextChange={(val) => handleChange('nombreComercial', val)}
+                  currentData={data}
+                  onImport={onChange}
+                />
             </div>
             <div>
                 <label className={labelClass}>Categoría</label>

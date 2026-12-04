@@ -4,8 +4,9 @@ import type { PesajeRow } from '../services/pesajesService';
 import { Scale, FileBarChart, RefreshCw, Clock, User, Plus, Trash2, X,
          ChevronDown, ChevronUp, Cpu, CalendarRange, Eye, CheckSquare, Square,
          TrendingDown, TrendingUp, Minus, BarChart2, Building2,
-         CalendarDays, ChevronLeft, ChevronRight, FileText } from 'lucide-react';
+         CalendarDays, ChevronLeft, ChevronRight, FileText, CloudDownload } from 'lucide-react';
 import { MonthlyReport } from './MonthlyReport';
+import { ImportarHsManagerPpdaModal } from './ImportarHsManagerPpdaModal';
 import { KPI_CATALOG, KPI_IA_EXTRA } from '../constants';
 import { MeasurementChart } from './MeasurementChart';
 import { FOOD_TAXONOMY } from './Forms';
@@ -270,6 +271,10 @@ interface MeasurementFormProps {
   areas?: Area[];
   hotels?: HotelData[];
   scope?: string;
+  planId?: string;
+  hotelNombre?: string;
+  currentUser?: string;
+  onReloadRegistros?: () => void;
 }
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 text-xs shadow-sm transition-all focus:border-brand-500 focus:ring-4 focus:ring-brand-500/5 focus:outline-none placeholder:text-slate-400 font-bold";
@@ -308,9 +313,11 @@ const METODOS: { tipo: MetodoTipo; label: string; sub: string; Icon: React.Eleme
 ];
 
 export const MeasurementForm: React.FC<MeasurementFormProps> = ({
-  config, setConfig, registros = [], areas = [], hotels = [], scope = 'individual'
+  config, setConfig, registros = [], areas = [], hotels = [], scope = 'individual',
+  planId, hotelNombre, currentUser, onReloadRegistros,
 }) => {
   const [showAddPanel, setShowAddPanel] = useState(false);
+  const [hsmModalOpen, setHsmModalOpen] = useState(false);
   const [customKpiName, setCustomKpiName] = useState('');
   const [collapsedKpis, setCollapsedKpis] = useState<Set<string>>(new Set());
   const [selectedKPIHotel, setSelectedKPIHotel] = useState('');
@@ -557,11 +564,32 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
             <ChevronRight size={14} />
           </button>
         </div>
-        <button type="button" onClick={() => setShowReport(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-200 bg-brand-50 text-brand-700 text-[11px] font-bold hover:bg-brand-100 transition-colors flex-shrink-0">
-          <FileText size={13} /> Informe PDF
-        </button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {planId && (
+            <button type="button" onClick={() => setHsmModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 text-[11px] font-bold hover:bg-sky-100 transition-colors"
+              title="Importar desperdicio y ocupación desde HS Manager Pro">
+              <CloudDownload size={13} /> Importar HS Manager
+            </button>
+          )}
+          <button type="button" onClick={() => setShowReport(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-200 bg-brand-50 text-brand-700 text-[11px] font-bold hover:bg-brand-100 transition-colors">
+            <FileText size={13} /> Informe PDF
+          </button>
+        </div>
       </div>
+
+      {hsmModalOpen && planId && (
+        <ImportarHsManagerPpdaModal
+          planId={planId}
+          hotelNombre={hotelNombre || hotels[0]?.nombre || ''}
+          zonas={areas}
+          currentUser={currentUser || ''}
+          anioInicial={Number(comparativaMonth.slice(0, 4)) || new Date().getFullYear()}
+          onCerrar={() => setHsmModalOpen(false)}
+          onImportado={() => { onReloadRegistros?.(); }}
+        />
+      )}
 
       {/* ── SECCIÓN 0: RESULTADOS DE MEDICIÓN ── */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">

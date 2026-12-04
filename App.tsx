@@ -1487,6 +1487,14 @@ const App: React.FC = () => {
               areas={state.areas}
               hotels={state.hotels}
               scope={state.scope}
+              planId={state.planId}
+              hotelNombre={state.scope === 'corporativo' ? state.societyData.razonSocial : (state.hotelData.nombre || state.hotels[0]?.nombre || '')}
+              currentUser={currentUser || ''}
+              onReloadRegistros={() => {
+                if (state.planId) {
+                  pesajesService.fetchByPlan(state.planId).then(setPesajesDB).catch(() => {});
+                }
+              }}
             />
           </div>
         )}

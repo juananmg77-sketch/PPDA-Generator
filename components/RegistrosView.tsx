@@ -7,9 +7,8 @@ import { FOOD_TAXONOMY } from './Forms';
 import {
   ArrowLeft, Scale, Check, ChevronLeft, ChevronRight,
   Save, RefreshCw, CheckCircle2, ChevronDown,
-  HandHeart, Trash2, Plus, FileSpreadsheet, LogOut, KeyRound, Eye, EyeOff, X, CloudDownload
+  HandHeart, Trash2, Plus, FileSpreadsheet, LogOut, KeyRound, Eye, EyeOff, X
 } from 'lucide-react';
-import { ImportarHsManagerPpdaModal } from './ImportarHsManagerPpdaModal';
 
 interface Props {
   planId: string;
@@ -584,7 +583,6 @@ export const RegistrosView: React.FC<Props> = ({
   const [pesajes,   setPesajes]   = useState<PesajeRow[]>([]);
   const [ocupacion, setOcupacion] = useState<OcupacionRow[]>([]);
   const [donaciones, setDonaciones] = useState<DonacionRow[]>([]);
-  const [hsmModalOpen, setHsmModalOpen] = useState(false);
   const [loading,   setLoading]   = useState(true);
   const [saving,    setSaving]    = useState(false);
   const [saved,     setSaved]     = useState(false);
@@ -797,17 +795,6 @@ export const RegistrosView: React.FC<Props> = ({
     <div className="min-h-screen flex flex-col font-sans overflow-x-hidden" >
 
       {/* ── Header ── */}
-      {hsmModalOpen && (
-        <ImportarHsManagerPpdaModal
-          planId={planId}
-          hotelNombre={hotelNombre}
-          zonas={zonas}
-          currentUser={currentUser}
-          anioInicial={Number(selectedDate.slice(0, 4)) || new Date().getFullYear()}
-          onCerrar={() => setHsmModalOpen(false)}
-          onImportado={load}
-        />
-      )}
       <header className="bg-header shadow-md flex-shrink-0 sticky top-0 z-20">
         <div className="max-w-lg mx-auto px-4 h-14 flex items-center gap-3">
           <button onClick={onBack} className="p-1.5 rounded-lg transition-colors flex-shrink-0"
@@ -825,14 +812,6 @@ export const RegistrosView: React.FC<Props> = ({
               <CheckCircle2 size={12} /> Guardado
             </div>
           )}
-          <button
-            onClick={() => setHsmModalOpen(true)}
-            className="p-1.5 rounded-lg transition-colors flex-shrink-0"
-            style={{ color: 'rgba(255,255,255,0.85)' }}
-            title="Importar desperdicio y ocupación desde HS Manager Pro"
-          >
-            <CloudDownload size={18} />
-          </button>
           {donaciones.length > 0 && (
             <button
               onClick={() => exportDonacionesXLS(donaciones, hotelNombre, currentMonth)}

@@ -340,22 +340,49 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
     return comparativaMonth === todayYM ? `${mes} ${y}` : `${mes} ${y}`;
   }, [comparativaMonth, todayYM]);
 
-  // ── Zonas con punto de pesaje (báscula, P1, P3) ──────────────────────────
+  // ── Zonas con punto de pesaje (báscula, P1, P3) + zonas importadas (p. ej. HS Manager Pro) ──
   const pesajeZones = useMemo(() => {
     const result: { area: Area; hotel: string }[] = [];
+    const seen = new Set<string>();
     if (scope === 'corporate') {
       hotels.forEach(h => (h.areas || []).forEach(a => {
-        if (a.tienePuntoPesaje && a.tipoSistemaPesaje && !a.tipoSistemaPesaje.includes('IA'))
+        if (a.tienePuntoPesaje && a.tipoSistemaPesaje && !a.tipoSistemaPesaje.includes('IA')) {
           result.push({ area: a, hotel: h.nombreComercial });
+          seen.add(a.id);
+        }
       }));
     } else {
       areas.forEach(a => {
-        if (a.tienePuntoPesaje && a.tipoSistemaPesaje && !a.tipoSistemaPesaje.includes('IA'))
+        if (a.tienePuntoPesaje && a.tipoSistemaPesaje && !a.tipoSistemaPesaje.includes('IA')) {
           result.push({ area: a, hotel: '' });
+          seen.add(a.id);
+        }
       });
     }
+    // Añadir zonas presentes en registros (p. ej. importadas desde HS Manager Pro) aunque no tengan punto manual configurado
+    registros.forEach((r) => {
+      const aid = (r as any).area_id || (r as any).areaId;
+      if (!aid || seen.has(aid)) return;
+      seen.add(aid);
+      result.push({
+        area: {
+          id: aid,
+          nombre: (r as any).area_nombre || 'Desperdicio (HS Manager)',
+          superficie: 0,
+          capacidad: 0,
+          numServiciosDia: 0,
+          tipoServicio: 'HS Manager Pro',
+          esBuffet: false,
+          horarios: '',
+          tienePuntoPesaje: true,
+          tipoSistemaPesaje: 'HS Manager Pro',
+          medicion: { relativizarPor: 'estancia' },
+        },
+        hotel: scope === 'corporate' ? ((r as any).hotel_nombre || '') : '',
+      });
+    });
     return result;
-  }, [areas, hotels, scope]);
+  }, [areas, hotels, scope, registros]);
 
   // ── Agregados por zona ───────────────────────────────────────────────────
   const prevComparativaMonth = useMemo(() => shiftMonth(comparativaMonth, -1), [comparativaMonth]);

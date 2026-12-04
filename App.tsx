@@ -1488,7 +1488,7 @@ const App: React.FC = () => {
               hotels={state.hotels}
               scope={state.scope}
               planId={state.planId}
-              hotelNombre={state.scope === 'corporativo' ? state.societyData.razonSocial : (state.hotelData.nombreComercial || state.hotels[0]?.nombreComercial || '')}
+              hotelNombre={state.scope === 'corporate' ? (state.society?.razonSocial || '') : (state.hotelData.nombreComercial || state.hotels[0]?.nombreComercial || '')}
               currentUser={currentUser || ''}
               onReloadRegistros={() => {
                 if (state.planId) {

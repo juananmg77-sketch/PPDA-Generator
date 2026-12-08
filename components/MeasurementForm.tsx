@@ -21,6 +21,80 @@ function shiftMonth(ym: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+// ── DesgloseAlimentosChart — gráfico de barras horizontales por tipología ──────
+const DesgloseAlimentosChart: React.FC<{
+  desgloseKgMes: Record<string, number>;
+  totalKg: number;
+  totalComensales?: number;
+  totalEstancias?: number;
+  titulo?: string;
+}> = ({ desgloseKgMes, totalKg, totalComensales = 0, totalEstancias = 0, titulo }) => {
+  const items = FOOD_TAXONOMY.flatMap(g => g.items)
+    .filter(item => (desgloseKgMes[item.id] || 0) > 0)
+    .sort((a, b) => (desgloseKgMes[b.id] || 0) - (desgloseKgMes[a.id] || 0));
+
+  if (items.length === 0) return null;
+
+  const sumaDesglose = items.reduce((s, it) => s + (desgloseKgMes[it.id] || 0), 0);
+  const denomKg = totalKg > 0 ? totalKg : sumaDesglose;
+  const maxKg = Math.max(...items.map(it => desgloseKgMes[it.id] || 0), 0.001);
+
+  return (
+    <div className="pt-2.5 space-y-2">
+      {titulo && (
+        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500 pb-1">
+          <span>{titulo}</span>
+          <span>Cantidad · % · Ratio</span>
+        </div>
+      )}
+      <div className="space-y-1.5">
+        {items.map(item => {
+          const kgCat = desgloseKgMes[item.id] || 0;
+          const pct = denomKg > 0 ? (kgCat / denomKg) * 100 : 0;
+          const barWidth = Math.max((kgCat / maxKg) * 100, 2);
+          const ratioStr =
+            totalComensales > 0
+              ? `${((kgCat * 1000) / totalComensales).toFixed(1)} g/com.`
+              : totalEstancias > 0
+                ? `${((kgCat * 1000) / totalEstancias).toFixed(1)} g/est.`
+                : null;
+          const { Icon } = item;
+
+          return (
+            <div key={item.id} className="grid grid-cols-12 gap-2 items-center text-[11px]">
+              <div className="col-span-4 sm:col-span-3 flex items-center gap-1.5 min-w-0">
+                <span
+                  className="w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 border"
+                  style={{ backgroundColor: `${item.iconColor}18`, borderColor: `${item.iconColor}45` }}
+                >
+                  <Icon size={11} style={{ color: item.iconColor }} />
+                </span>
+                <span className="font-semibold text-slate-700 truncate">{item.label}</span>
+              </div>
+              <div className="col-span-4 sm:col-span-6">
+                <div className="w-full h-3 rounded-full bg-slate-200/70 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{ width: `${barWidth}%`, backgroundColor: item.iconColor }}
+                    title={`${item.label}: ${kgCat.toFixed(1)} kg (${pct.toFixed(1)}%)`}
+                  />
+                </div>
+              </div>
+              <div className="col-span-4 sm:col-span-3 text-right tabular-nums whitespace-nowrap">
+                <span className="font-bold text-slate-800">{kgCat.toFixed(1)} kg</span>
+                <span className="text-slate-400 ml-1">({pct.toFixed(0)}%)</span>
+                {ratioStr && (
+                  <span className="text-[10px] font-semibold text-brand-600 ml-1.5">{ratioStr}</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 // ── ZoneRow — componente separado para poder usar useState por fila ────────────
 interface ZoneRowProps {
   area: Area;
@@ -34,11 +108,14 @@ interface ZoneRowProps {
   avgKgComensal: number | null;
   costeTotal: number | null;
   desgloseKgMes: Record<string, number>;
+  totalComensales?: number;
+  totalEstancias?: number;
 }
 
 const ZoneRow: React.FC<ZoneRowProps> = ({
   area, hotel, thisMonthKg, totalDays, trend, relPor,
   avgKgEstancia, avgKgComensal, costeTotal, desgloseKgMes,
+  totalComensales = 0, totalEstancias = 0,
 }) => {
   const [showDesglose, setShowDesglose] = useState(false);
   const hasDesglose = Object.keys(desgloseKgMes).length > 0;
@@ -117,42 +194,13 @@ const ZoneRow: React.FC<ZoneRowProps> = ({
 
       {/* Desglose expandible */}
       {hasDesglose && showDesglose && (
-        <div className="px-6 pb-3 bg-slate-50/60">
-          <div className="flex flex-wrap gap-2 pt-2">
-            {FOOD_TAXONOMY.flatMap(g => g.items)
-              .filter(item => desgloseKgMes[item.id] > 0)
-              .sort((a, b) => (desgloseKgMes[b.id] || 0) - (desgloseKgMes[a.id] || 0))
-              .map(item => {
-                const kgCat = desgloseKgMes[item.id];
-                const pct = thisMonthKg > 0 ? (kgCat / thisMonthKg) * 100 : 0;
-                const { Icon } = item;
-                return (
-                  <div key={item.id}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[10px] font-bold ${item.color}`}>
-                    <Icon size={11} style={{ color: item.iconColor }} />
-                    <span>{item.label}</span>
-                    <span className="font-black">{kgCat.toFixed(1)} kg</span>
-                    <span className="opacity-60">({pct.toFixed(0)}%)</span>
-                  </div>
-                );
-              })}
-          </div>
-          {thisMonthKg > 0 && (
-            <div className="mt-2.5 flex rounded-full overflow-hidden h-2 gap-px">
-              {FOOD_TAXONOMY.flatMap(g => g.items)
-                .filter(item => desgloseKgMes[item.id] > 0)
-                .sort((a, b) => (desgloseKgMes[b.id] || 0) - (desgloseKgMes[a.id] || 0))
-                .map(item => (
-                  <div key={item.id}
-                    title={`${item.label}: ${desgloseKgMes[item.id].toFixed(1)} kg`}
-                    style={{
-                      width: `${(desgloseKgMes[item.id] / thisMonthKg) * 100}%`,
-                      backgroundColor: item.iconColor,
-                    }}
-                  />
-                ))}
-            </div>
-          )}
+        <div className="px-6 pb-4 bg-slate-50/60 border-t border-slate-100">
+          <DesgloseAlimentosChart
+            desgloseKgMes={desgloseKgMes}
+            totalKg={thisMonthKg}
+            totalComensales={totalComensales}
+            totalEstancias={totalEstancias}
+          />
         </div>
       )}
     </div>
@@ -170,10 +218,13 @@ interface AggZoneRowProps {
   avgKgComensal: number | null;
   costeTotal: number | null;
   desgloseKgMes: Record<string, number>;
+  totalComensales?: number;
+  totalEstancias?: number;
 }
 const AggZoneRow: React.FC<AggZoneRowProps> = ({
   nombre, hoteles, thisMonthKg, totalDays, trend,
   avgKgEstancia, avgKgComensal, costeTotal, desgloseKgMes,
+  totalComensales = 0, totalEstancias = 0,
 }) => {
   const [showDesglose, setShowDesglose] = useState(false);
   const hasDesglose = Object.keys(desgloseKgMes).length > 0;
@@ -228,36 +279,13 @@ const AggZoneRow: React.FC<AggZoneRowProps> = ({
         </div>
       </div>
       {hasDesglose && showDesglose && (
-        <div className="px-6 pb-3 bg-slate-50/60">
-          <div className="flex flex-wrap gap-2 pt-2">
-            {FOOD_TAXONOMY.flatMap(g => g.items)
-              .filter(item => desgloseKgMes[item.id] > 0)
-              .sort((a, b) => (desgloseKgMes[b.id] || 0) - (desgloseKgMes[a.id] || 0))
-              .map(item => {
-                const kgCat = desgloseKgMes[item.id];
-                const pct = thisMonthKg > 0 ? (kgCat / thisMonthKg) * 100 : 0;
-                const { Icon } = item;
-                return (
-                  <div key={item.id} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[10px] font-bold ${item.color}`}>
-                    <Icon size={11} style={{ color: item.iconColor }} />
-                    <span>{item.label}</span>
-                    <span className="font-black">{kgCat.toFixed(1)} kg</span>
-                    <span className="opacity-60">({pct.toFixed(0)}%)</span>
-                  </div>
-                );
-              })}
-          </div>
-          {thisMonthKg > 0 && (
-            <div className="mt-2.5 flex rounded-full overflow-hidden h-2 gap-px">
-              {FOOD_TAXONOMY.flatMap(g => g.items)
-                .filter(item => desgloseKgMes[item.id] > 0)
-                .sort((a, b) => (desgloseKgMes[b.id] || 0) - (desgloseKgMes[a.id] || 0))
-                .map(item => (
-                  <div key={item.id} title={`${item.label}: ${desgloseKgMes[item.id].toFixed(1)} kg`}
-                    style={{ width: `${(desgloseKgMes[item.id] / thisMonthKg) * 100}%`, backgroundColor: item.iconColor }} />
-                ))}
-            </div>
-          )}
+        <div className="px-6 pb-4 bg-slate-50/60 border-t border-slate-100">
+          <DesgloseAlimentosChart
+            desgloseKgMes={desgloseKgMes}
+            totalKg={thisMonthKg}
+            totalComensales={totalComensales}
+            totalEstancias={totalEstancias}
+          />
         </div>
       )}
     </div>
@@ -468,7 +496,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
       zones.forEach(z => Object.entries(z.desgloseKgMes).forEach(([k, v]) => {
         desgloseKgMes[k] = (desgloseKgMes[k] || 0) + v;
       }));
-      return { nombre, hoteles, thisMonthKg, prevMonthKg, totalDays, trend, avgKgComensal, avgKgEstancia, costeTotal, desgloseKgMes };
+      return { nombre, hoteles, thisMonthKg, prevMonthKg, totalDays, trend, avgKgComensal, avgKgEstancia, costeTotal, desgloseKgMes, totalComensales: totalCom, totalEstancias: totalEst };
     }).sort((a, b) => b.thisMonthKg - a.thisMonthKg);
   }, [scope, zoneStats]);
 
@@ -763,6 +791,42 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
           </div>
         )}
       </div>
+
+      {/* ── SECCIÓN 0a-bis: Tipología de alimentos generados (total mes) ── */}
+      {(() => {
+        const desgloseGlobal: Record<string, number> = {};
+        let kgGlobal = 0;
+        let comGlobal = 0;
+        let estGlobal = 0;
+        zoneStats.forEach(z => {
+          kgGlobal += z.thisMonthKg;
+          comGlobal += z.totalComensales;
+          estGlobal += z.totalEstancias;
+          Object.entries(z.desgloseKgMes).forEach(([k, v]) => {
+            desgloseGlobal[k] = (desgloseGlobal[k] || 0) + v;
+          });
+        });
+        if (Object.keys(desgloseGlobal).length === 0) return null;
+        return (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
+                <BarChart2 size={16} className="text-brand-600" /> Tipología de alimentos generados
+              </h3>
+              <span className="text-[10px] text-slate-400 font-medium capitalize">{comparativaLabel}</span>
+            </div>
+            <div className="px-6 py-4">
+              <DesgloseAlimentosChart
+                desgloseKgMes={desgloseGlobal}
+                totalKg={kgGlobal}
+                totalComensales={comGlobal}
+                totalEstancias={estGlobal}
+                titulo="Distribución de mayor a menor cantidad / ratio"
+              />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── SECCIÓN 0b: Comparativa entre hoteles (solo corporativo) ── */}
       {scope === 'corporate' && hotelComparativa.length > 1 && (() => {

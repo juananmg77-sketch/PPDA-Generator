@@ -7,6 +7,7 @@ import { Scale, FileBarChart, RefreshCw, Clock, User, Plus, Trash2, X,
          CalendarDays, ChevronLeft, ChevronRight, FileText, CloudDownload } from 'lucide-react';
 import { MonthlyReport } from './MonthlyReport';
 import { ImportarHsManagerPpdaModal } from './ImportarHsManagerPpdaModal';
+import { SincronizarWinnowModal } from './SincronizarWinnowModal';
 import { KPI_CATALOG, KPI_IA_EXTRA } from '../constants';
 import { MeasurementChart } from './MeasurementChart';
 import { FOOD_TAXONOMY } from './Forms';
@@ -346,6 +347,18 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
 }) => {
   const [showAddPanel, setShowAddPanel] = useState(false);
   const [hsmModalOpen, setHsmModalOpen] = useState(false);
+  const [winnowModalOpen, setWinnowModalOpen] = useState(false);
+
+  const hasWinnow = useMemo(() => {
+    const isWinnowArea = (a: Area) =>
+      a.sistemaIA === 'winnow' || /winnow/i.test(a.tipoSistemaPesaje || '');
+    return (
+      registros.some((r) => r.registrado_por === 'winnow-sync') ||
+      (scope === 'corporate'
+        ? hotels.some((h) => (h.areas || []).some(isWinnowArea))
+        : areas.some(isWinnowArea))
+    );
+  }, [registros, scope, hotels, areas]);
   const [customKpiName, setCustomKpiName] = useState('');
   const [collapsedKpis, setCollapsedKpis] = useState<Set<string>>(new Set());
   const [selectedKPIHotel, setSelectedKPIHotel] = useState('');
@@ -620,6 +633,13 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
           </button>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
+          {planId && hasWinnow && (
+            <button type="button" onClick={() => setWinnowModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-bold hover:bg-indigo-100 transition-colors"
+              title="Sincronizar pesajes y tipologías desde Winnow">
+              <Cpu size={13} /> Sincronizar Winnow
+            </button>
+          )}
           {planId && (
             <button type="button" onClick={() => setHsmModalOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 text-[11px] font-bold hover:bg-sky-100 transition-colors"
@@ -633,6 +653,17 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
           </button>
         </div>
       </div>
+
+      {winnowModalOpen && planId && (
+        <SincronizarWinnowModal
+          planId={planId}
+          hotelNombre={hotelNombre || hotels[0]?.nombreComercial || ''}
+          areas={areas}
+          registros={registros}
+          onCerrar={() => setWinnowModalOpen(false)}
+          onSincronizado={() => { onReloadRegistros?.(); }}
+        />
+      )}
 
       {hsmModalOpen && planId && (
         <ImportarHsManagerPpdaModal

@@ -2,6 +2,13 @@ import { supabase } from './supabase';
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
 
+export interface ServicioDesglose {
+  kg: number;
+  cost?: number;
+  count?: number;
+  desglose_kg?: Record<string, number>;
+}
+
 export interface PesajeRow {
   id?: string;
   plan_id: string;
@@ -17,6 +24,7 @@ export interface PesajeRow {
   registrado_por?: string;
   notas?: string;
   desglose_kg?: Record<string, number>; // kg por subcategoría de alimento
+  desglose_servicios?: Record<string, ServicioDesglose>; // kg por servicio (desayuno/almuerzo/cena)
 }
 
 export interface OcupacionRow {
@@ -27,6 +35,21 @@ export interface OcupacionRow {
   estancias?: number | null;
   comensales?: number | null;
   registrado_por?: string;
+}
+
+// ── Helper de paginación (> 1.000 filas por defecto de Supabase) ─────────────
+const PAGE_SIZE = 1000;
+
+async function fetchAllPages<T>(buildQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const rows = data || [];
+    all.push(...rows);
+    if (rows.length < PAGE_SIZE) break;
+  }
+  return all;
 }
 
 // ── pesajes ───────────────────────────────────────────────────────────────────
@@ -49,21 +72,19 @@ export const pesajesService = {
 
   /** Todos los pesajes de un plan (opcionalmente filtrado por mes YYYY-MM) */
   async fetchByPlan(planId: string, mes?: string): Promise<PesajeRow[]> {
-    let q = supabase
-      .from('pesajes')
-      .select('*')
-      .eq('plan_id', planId)
-      .order('fecha', { ascending: false });
+    return fetchAllPages<PesajeRow>((from, to) => {
+      let q = supabase
+        .from('pesajes')
+        .select('*')
+        .eq('plan_id', planId)
+        .order('fecha', { ascending: false })
+        .range(from, to);
 
-    if (mes) {
-      const from = `${mes}-01`;
-      const to   = `${mes}-31`;
-      q = q.gte('fecha', from).lte('fecha', to);
-    }
-
-    const { data, error } = await q;
-    if (error) throw error;
-    return (data as PesajeRow[]) || [];
+      if (mes) {
+        q = q.gte('fecha', `${mes}-01`).lte('fecha', `${mes}-31`);
+      }
+      return q as any;
+    });
   },
 
   /** Pesaje concreto de una zona en una fecha */
@@ -106,19 +127,19 @@ export const ocupacionService = {
 
   /** Ocupación de un plan en un mes (YYYY-MM) */
   async fetchByPlan(planId: string, mes?: string): Promise<OcupacionRow[]> {
-    let q = supabase
-      .from('ocupacion_diaria')
-      .select('*')
-      .eq('plan_id', planId)
-      .order('fecha', { ascending: false });
+    return fetchAllPages<OcupacionRow>((from, to) => {
+      let q = supabase
+        .from('ocupacion_diaria')
+        .select('*')
+        .eq('plan_id', planId)
+        .order('fecha', { ascending: false })
+        .range(from, to);
 
-    if (mes) {
-      q = q.gte('fecha', `${mes}-01`).lte('fecha', `${mes}-31`);
-    }
-
-    const { data, error } = await q;
-    if (error) throw error;
-    return (data as OcupacionRow[]) || [];
+      if (mes) {
+        q = q.gte('fecha', `${mes}-01`).lte('fecha', `${mes}-31`);
+      }
+      return q as any;
+    });
   },
 
   /** Ocupación de un hotel en una fecha concreta */
@@ -173,20 +194,20 @@ export const donacionesService = {
   },
 
   async fetchByPlan(planId: string, mes?: string): Promise<DonacionRow[]> {
-    let q = supabase
-      .from('donaciones')
-      .select('*')
-      .eq('plan_id', planId)
-      .order('fecha', { ascending: false })
-      .order('created_at', { ascending: false });
+    return fetchAllPages<DonacionRow>((from, to) => {
+      let q = supabase
+        .from('donaciones')
+        .select('*')
+        .eq('plan_id', planId)
+        .order('fecha', { ascending: false })
+        .order('created_at', { ascending: false })
+        .range(from, to);
 
-    if (mes) {
-      q = q.gte('fecha', `${mes}-01`).lte('fecha', `${mes}-31`);
-    }
-
-    const { data, error } = await q;
-    if (error) throw error;
-    return (data as DonacionRow[]) || [];
+      if (mes) {
+        q = q.gte('fecha', `${mes}-01`).lte('fecha', `${mes}-31`);
+      }
+      return q as any;
+    });
   },
 
   async delete(id: string): Promise<void> {

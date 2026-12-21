@@ -113,6 +113,14 @@ export const planService = {
       .from('plans')
       .upsert(row, { onConflict: 'plan_id' });
     if (error) throw error;
+
+    // Si es un plan individual y cambió el nombre comercial respecto a originalHotelName, sincronizar hotel_nombre en registros históricos
+    if (state.scope !== 'corporate' && state.planId && row.hotel_name && state.originalHotelName && row.hotel_name !== state.originalHotelName) {
+      await Promise.all([
+        supabase.from('pesajes').update({ hotel_nombre: row.hotel_name }).eq('plan_id', state.planId).neq('hotel_nombre', row.hotel_name),
+        supabase.from('donaciones').update({ hotel_nombre: row.hotel_name }).eq('plan_id', state.planId).neq('hotel_nombre', row.hotel_name),
+      ]).catch(() => {});
+    }
   },
 
   // Cerrar plan: incrementa versión, estado Cerrado, registra en historial
@@ -148,6 +156,14 @@ export const planService = {
       .from('plans')
       .upsert(row, { onConflict: 'plan_id' });
     if (error) throw error;
+
+    // Si es un plan individual y cambió el nombre comercial respecto a originalHotelName, sincronizar hotel_nombre en registros históricos
+    if (state.scope !== 'corporate' && state.planId && row.hotel_name && state.originalHotelName && row.hotel_name !== state.originalHotelName) {
+      await Promise.all([
+        supabase.from('pesajes').update({ hotel_nombre: row.hotel_name }).eq('plan_id', state.planId).neq('hotel_nombre', row.hotel_name),
+        supabase.from('donaciones').update({ hotel_nombre: row.hotel_name }).eq('plan_id', state.planId).neq('hotel_nombre', row.hotel_name),
+      ]).catch(() => {});
+    }
   },
 
   // upsert genérico (compatibilidad con migración)
@@ -157,6 +173,14 @@ export const planService = {
       .from('plans')
       .upsert(row, { onConflict: 'plan_id' });
     if (error) throw error;
+
+    // Si es un plan individual y cambió el nombre comercial respecto a originalHotelName, sincronizar hotel_nombre en registros históricos
+    if (state.scope !== 'corporate' && state.planId && row.hotel_name && state.originalHotelName && row.hotel_name !== state.originalHotelName) {
+      await Promise.all([
+        supabase.from('pesajes').update({ hotel_nombre: row.hotel_name }).eq('plan_id', state.planId).neq('hotel_nombre', row.hotel_name),
+        supabase.from('donaciones').update({ hotel_nombre: row.hotel_name }).eq('plan_id', state.planId).neq('hotel_nombre', row.hotel_name),
+      ]).catch(() => {});
+    }
   },
 
   async delete(planId: string): Promise<void> {

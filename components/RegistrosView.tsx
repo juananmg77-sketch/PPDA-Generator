@@ -3,7 +3,7 @@ import { AppState, Area } from '../types';
 import { pesajesService, ocupacionService, donacionesService, PesajeRow, OcupacionRow, DonacionRow } from '../services/pesajesService';
 import { exportDonacionesXLS } from '../utils/exportXLS';
 import { supabase } from '../services/supabase';
-import { FOOD_TAXONOMY } from './Forms';
+import { FOOD_TAXONOMY, normalizeDesgloseKg } from './Forms';
 import {
   ArrowLeft, Scale, Check, ChevronLeft, ChevronRight,
   Save, RefreshCw, CheckCircle2, ChevronDown,
@@ -114,7 +114,7 @@ const EntrySheet: React.FC<SheetProps> = ({ area, existing, ocupacion, onConfirm
 
   // Estado para modo desglose: Record<catId, string> para inputs
   const initDesglose = (): Record<string, string> => {
-    const existingD = existing?.desglose_kg || {};
+    const existingD = normalizeDesgloseKg(existing?.desglose_kg);
     const cats = area.categoriasAlimentos || [];
     return Object.fromEntries(cats.map(id => [id, existingD[id]?.toString() || '']));
   };
@@ -646,20 +646,28 @@ export const RegistrosView: React.FC<Props> = ({
     }
   };
 
-  // Pesajes filtrados al hotel actual (evita ver datos de otros hoteles del plan)
+  const isCorporate = planData.scope === 'corporate';
+
+  // Pesajes filtrados al hotel actual solo en planes corporativos (en individuales todos pertenecen al plan aunque cambie el nombre)
   const myPesajes = useMemo(() =>
-    pesajes.filter(p => !p.hotel_nombre || p.hotel_nombre.toLowerCase() === hotelNombre?.toLowerCase()),
-  [pesajes, hotelNombre]);
+    isCorporate
+      ? pesajes.filter(p => !p.hotel_nombre || p.hotel_nombre.toLowerCase() === hotelNombre?.toLowerCase())
+      : pesajes,
+  [pesajes, hotelNombre, isCorporate]);
 
   // Obtener pesaje de una zona en la fecha seleccionada
   const getPesaje = useCallback((areaId: string) =>
     myPesajes.find(p => p.area_id === areaId && p.fecha === selectedDate) || null,
   [myPesajes, selectedDate]);
 
-  // Ocupación del hotel en la fecha seleccionada
+  // Ocupación del hotel en la fecha seleccionada (en individuales no depende del cambio de nombre)
   const getOcupacion = useCallback(() =>
-    ocupacion.find(o => o.hotel_nombre?.toLowerCase() === hotelNombre?.toLowerCase() && o.fecha === selectedDate) || null,
-  [ocupacion, hotelNombre, selectedDate]);
+    isCorporate
+      ? (ocupacion.find(o => o.hotel_nombre?.toLowerCase() === hotelNombre?.toLowerCase() && o.fecha === selectedDate) || null)
+      : (ocupacion.find(o => o.hotel_nombre?.toLowerCase() === hotelNombre?.toLowerCase() && o.fecha === selectedDate)
+          || ocupacion.find(o => o.fecha === selectedDate)
+          || null),
+  [ocupacion, hotelNombre, selectedDate, isCorporate]);
 
   // Total kg del día
   const totalHoy = useMemo(() =>
@@ -1059,7 +1067,7 @@ export const RegistrosView: React.FC<Props> = ({
                     {/* Mini-desglose por categorías (si tiene datos) */}
                     {pesaje!.desglose_kg && Object.keys(pesaje!.desglose_kg).length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mb-3">
-                        {Object.entries(pesaje!.desglose_kg)
+                        {Object.entries(normalizeDesgloseKg(pesaje!.desglose_kg))
                           .sort(([, a], [, b]) => b - a)
                           .map(([catId, catKg]) => {
                             const cat = FOOD_MAP[catId];

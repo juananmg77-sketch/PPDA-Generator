@@ -477,6 +477,23 @@ const BibliotecaHuella: React.FC<{
     const t = norm(`${f.organizacion.nombre} ${f.organizacion.suite_cadena ?? ''} ${f.organizacion.cif ?? ''} ${f.inventario.anio}`);
     return (!q.trim() || q.trim().split(/\s+/).every((w) => t.includes(norm(w)))) && (!consultor || corto(f.organizacion.consultor_email) === consultor);
   });
+  const grupos = useMemo(() => {
+    const map = new Map<string, { org: Organizacion; centros: number; items: FilaBiblioteca[]; ultimaFecha: string }>();
+    for (const f of visibles) {
+      const prev = map.get(f.organizacion.id);
+      const fecha = f.inventario.updated_at ?? '';
+      if (prev) {
+        prev.items.push(f);
+        if (fecha > prev.ultimaFecha) prev.ultimaFecha = fecha;
+      } else {
+        map.set(f.organizacion.id, { org: f.organizacion, centros: f.centros, items: [f], ultimaFecha: fecha });
+      }
+    }
+    return [...map.values()].map((g) => ({
+      ...g,
+      items: [...g.items].sort((a, b) => b.inventario.anio - a.inventario.anio),
+    }));
+  }, [visibles]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
       <div className="no-glass bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden border border-slate-200" role="dialog" aria-label="Biblioteca de cálculos de huella">
@@ -513,37 +530,70 @@ const BibliotecaHuella: React.FC<{
                 <p className="text-sm font-semibold text-slate-700">{filas.length === 0 ? 'Todavía no hay cálculos' : 'Ningún cálculo coincide con la búsqueda'}</p>
                 {filas.length === 0 && esConsultor && <p className="text-xs mt-1">Empiece con «Nuevo cálculo»: busque la cadena o el hotel en HS Suite y elija el año.</p>}
               </div>
-            ) : visibles.map((f) => {
-              const e = ESTADO_CALCULO[f.inventario.estado] ?? ESTADO_CALCULO.borrador;
+            ) : grupos.map((g) => {
+              const principal = g.items[0];
+              const extraConsultores = (g.org.consultores_emails ?? []).filter((e) => e !== g.org.consultor_email).length;
               return (
-                <div key={f.inventario.id} className="grid grid-cols-[1fr_150px_90px_100px] gap-2 items-center px-6 py-3 border-b border-slate-100 hover:bg-green-50/60 cursor-pointer" onClick={() => onAbrir(f.organizacion.id, f.inventario.id)}
-                  role="button" tabIndex={0} onKeyDown={(ev) => { if (ev.key === 'Enter') onAbrir(f.organizacion.id, f.inventario.id); }}>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-base font-bold shrink-0 ${e.avatar}`}>{f.organizacion.nombre.trim().charAt(0).toUpperCase()}</div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 truncate">{f.organizacion.nombre}</p>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{f.inventario.anio}</span>
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${e.chip}`}>{e.texto}</span>
-                        <span className="text-[11px] text-slate-500 truncate">{f.centros} centro{f.centros === 1 ? '' : 's'}{f.organizacion.suite_cadena ? ` · ${f.organizacion.suite_cadena}` : ''}</span>
+                <div key={g.org.id} className="border-b border-slate-200 last:border-0">
+                  {/* Cabecera del hotel / organización */}
+                  <div className="grid grid-cols-[1fr_150px_90px_100px] gap-2 items-center px-6 py-3 bg-white">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-lg flex items-center justify-center text-base font-bold shrink-0 bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {g.org.nombre.trim().charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 truncate">{g.org.nombre}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {g.centros} centro{g.centros === 1 ? '' : 's'}
+                          {g.org.suite_cadena && g.org.suite_cadena !== g.org.nombre ? ` · ${g.org.suite_cadena}` : ''}
+                          {` · ${g.items.length} año${g.items.length === 1 ? '' : 's'}`}
+                        </p>
                       </div>
                     </div>
+                    <span className="text-sm text-slate-700 truncate" title={[g.org.consultor_email, ...(g.org.consultores_emails ?? [])].filter(Boolean).join(', ')}>
+                      {corto(g.org.consultor_email)}
+                      {extraConsultores > 0 && <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">+{extraConsultores}</span>}
+                    </span>
+                    <span className="text-sm text-slate-700 tabular-nums">{fechaCorta(g.ultimaFecha)}</span>
+                    <div className="flex items-center justify-end gap-1">
+                      {esConsultor && (
+                        <button className="p-1.5 text-slate-500 hover:text-slate-900" aria-label={`Asignar consultores a ${g.org.nombre}`} title="Asignar consultores" onClick={() => onAsignar(principal)}>
+                          <Users size={16} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <span className="text-sm text-slate-700 truncate" title={[f.organizacion.consultor_email, ...(f.organizacion.consultores_emails ?? [])].filter(Boolean).join(', ')}>{corto(f.organizacion.consultor_email)}{(f.organizacion.consultores_emails ?? []).filter((e) => e !== f.organizacion.consultor_email).length > 0 && <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">+{(f.organizacion.consultores_emails ?? []).filter((e) => e !== f.organizacion.consultor_email).length}</span>}</span>
-                  <span className="text-sm text-slate-700 tabular-nums">{fechaCorta(f.inventario.updated_at)}</span>
-                  <div className="flex items-center justify-end gap-1" onClick={(ev) => ev.stopPropagation()}>
-                    {esConsultor && <button className="p-1.5 text-slate-500 hover:text-slate-900" aria-label={`Asignar consultores a ${f.organizacion.nombre}`} title="Asignar consultores" onClick={() => onAsignar(f)}><Users size={16} /></button>}
-                    {esConsultor && f.inventario.estado === 'borrador' && (
-                      <button className="p-1.5 text-slate-500 hover:text-red-600" aria-label={`Eliminar el cálculo ${f.organizacion.nombre} ${f.inventario.anio}`}
-                        onClick={() => { if (confirm(`Va a eliminar el cálculo ${f.inventario.anio} de «${f.organizacion.nombre}» con todas sus facturas y datos. No se puede deshacer. ¿Continuar?`)) onBorrar(f); }}><Trash2 size={16} /></button>
-                    )}
-                    <button className="p-1.5 text-slate-600 hover:text-slate-900" aria-label="Abrir el cálculo" onClick={() => onAbrir(f.organizacion.id, f.inventario.id)}><ChevronRight size={18} /></button>
+                  {/* Años calculados del hotel */}
+                  <div className="pl-16 pr-6 pb-2.5 flex flex-col gap-1 bg-slate-50/50">
+                    {g.items.map((f) => {
+                      const e = ESTADO_CALCULO[f.inventario.estado] ?? ESTADO_CALCULO.borrador;
+                      return (
+                        <div key={f.inventario.id}
+                          className="grid grid-cols-[1fr_150px_90px_100px] gap-2 items-center px-3 py-2 rounded-lg border border-slate-200/80 bg-white hover:bg-green-50/60 cursor-pointer transition-colors"
+                          onClick={() => onAbrir(f.organizacion.id, f.inventario.id)}
+                          role="button" tabIndex={0} onKeyDown={(ev) => { if (ev.key === 'Enter') onAbrir(f.organizacion.id, f.inventario.id); }}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-slate-100 text-slate-800">{f.inventario.anio}</span>
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${e.chip}`}>{e.texto}</span>
+                          </div>
+                          <span className="text-xs text-slate-400">—</span>
+                          <span className="text-xs text-slate-600 tabular-nums">{fechaCorta(f.inventario.updated_at)}</span>
+                          <div className="flex items-center justify-end gap-1" onClick={(ev) => ev.stopPropagation()}>
+                            {esConsultor && f.inventario.estado === 'borrador' && (
+                              <button className="p-1 text-slate-400 hover:text-red-600" aria-label={`Eliminar el cálculo ${f.organizacion.nombre} ${f.inventario.anio}`}
+                                onClick={() => { if (confirm(`Va a eliminar el cálculo ${f.inventario.anio} de «${f.organizacion.nombre}» con todas sus facturas y datos. No se puede deshacer. ¿Continuar?`)) onBorrar(f); }}><Trash2 size={14} /></button>
+                            )}
+                            <button className="p-1 text-slate-500 hover:text-slate-900" aria-label={`Abrir ${f.organizacion.nombre} ${f.inventario.anio}`} onClick={() => onAbrir(f.organizacion.id, f.inventario.id)}><ChevronRight size={16} /></button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })}
         </div>
-        <div className="px-6 py-2.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex-shrink-0">{filas?.length ?? 0} cálculos en la biblioteca · Haga clic en un cálculo para abrirlo</div>
+        <div className="px-6 py-2.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex-shrink-0">{grupos.length} hoteles · {filas?.length ?? 0} cálculos en la biblioteca · Haga clic en un año para abrirlo</div>
       </div>
     </div>
   );

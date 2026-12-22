@@ -170,6 +170,7 @@ const App: React.FC = () => {
   const [clientUsers, setClientUsers] = useState<{ id: string; email: string; full_name: string }[]>([]);
   const [assignedClients, setAssignedClients] = useState<string[]>([]);
   const [planAssignedMap, setPlanAssignedMap] = useState<Record<string, boolean>>({});
+  const [planSourceMap, setPlanSourceMap] = useState<Record<string, { hsm?: boolean; winnow?: boolean; cliente?: boolean }>>({});
 
   // Consultores disponibles para el selector
   const [consultorOptions, setConsultorOptions] = useState<{ email: string; full_name: string }[]>([]);
@@ -395,13 +396,30 @@ const App: React.FC = () => {
         consultor: p.consultor,
       }));
 
-      // Load which plans have clients assigned
-      const { data: accessRows } = await supabase.from('plan_access').select('plan_id');
+      // Load which plans have clients assigned and data sources (HS Manager / Winnow / Cliente)
+      const [{ data: accessRows }, { data: hsmRows }, { data: winnowRows }, { data: clientRows }] = await Promise.all([
+        supabase.from('plan_access').select('plan_id'),
+        supabase.from('pesajes').select('plan_id').like('notas', 'Importado de HS Manager Pro%'),
+        supabase.from('pesajes').select('plan_id').eq('registrado_por', 'winnow-sync'),
+        supabase.from('pesajes').select('plan_id').neq('registrado_por', 'winnow-sync').or('notas.is.null,notas.not.like.Importado de HS Manager Pro%').limit(5000),
+      ]);
       const assignedMap: Record<string, boolean> = {};
       for (const row of (accessRows || []) as any[]) {
         assignedMap[row.plan_id] = true;
       }
       setPlanAssignedMap(assignedMap);
+
+      const sourceMap: Record<string, { hsm?: boolean; winnow?: boolean; cliente?: boolean }> = {};
+      for (const row of (hsmRows || []) as any[]) {
+        sourceMap[row.plan_id] = { ...(sourceMap[row.plan_id] || {}), hsm: true };
+      }
+      for (const row of (winnowRows || []) as any[]) {
+        sourceMap[row.plan_id] = { ...(sourceMap[row.plan_id] || {}), winnow: true };
+      }
+      for (const row of (clientRows || []) as any[]) {
+        sourceMap[row.plan_id] = { ...(sourceMap[row.plan_id] || {}), cliente: true };
+      }
+      setPlanSourceMap(sourceMap);
 
       if (validPlans.length > 0) {
         setCloudPlans(validPlans);
@@ -1072,11 +1090,20 @@ const App: React.FC = () => {
                                     {plan.hotel}
                                   </span>
                                 </div>
-                                <div className="flex items-center gap-1.5 mt-0.5">
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                                   <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded uppercase tracking-wide ${
                                     isBroken ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-500'
                                   }`}>{isBroken ? 'DAÑADO' : (plan.version || 'V1')}</span>
                                   {isCorp && <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-header/10 text-header uppercase tracking-wide">Corporativo</span>}
+                                  {planSourceMap[plan.planId]?.cliente && (
+                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wide" title="Tiene pesajes registrados en PPDA">Cliente PPDA</span>
+                                  )}
+                                  {planSourceMap[plan.planId]?.winnow && (
+                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase tracking-wide" title="Sincronizado con Winnow">Winnow</span>
+                                  )}
+                                  {planSourceMap[plan.planId]?.hsm && !planSourceMap[plan.planId]?.cliente && (
+                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 uppercase tracking-wide" title="Datos importados desde HS Manager Pro">HS Manager</span>
+                                  )}
                                   {society && !isCorp && <span className="text-[9px] text-slate-400 truncate">{society}</span>}
                                 </div>
                               </div>

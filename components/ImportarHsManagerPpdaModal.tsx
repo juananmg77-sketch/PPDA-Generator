@@ -101,9 +101,10 @@ export const ImportarHsManagerPpdaModal: React.FC<{
   zonas: Area[];
   currentUser: string;
   anioInicial: number;
+  hasClientData?: boolean;
   onCerrar: () => void;
   onImportado: () => void;
-}> = ({ planId, hotelNombre, zonas, currentUser, anioInicial, onCerrar, onImportado }) => {
+}> = ({ planId, hotelNombre, zonas, currentUser, anioInicial, hasClientData = false, onCerrar, onImportado }) => {
   const [connectorOk, setConnectorOk] = useState<boolean | null>(null);
   const [busqueda, setBusqueda] = useState(hotelNombre || '');
   const [hoteles, setHoteles] = useState<HsmHotel[]>([]);
@@ -256,6 +257,15 @@ export const ImportarHsManagerPpdaModal: React.FC<{
           </div>
           <button className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" onClick={onCerrar}><X size={18} /></button>
         </div>
+
+        {hasClientData && (
+          <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">
+            <AlertTriangle size={16} className="shrink-0 text-amber-600" />
+            <span>
+              Este plan ya tiene <strong>pesajes registrados por el cliente en PPDA</strong>. Recuerda que siempre prevalecen los datos de PPDA: importa desde HS Manager Pro solo si necesitas cubrir meses o zonas sin registros.
+            </span>
+          </div>
+        )}
 
         {connectorOk === false && (
           <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">

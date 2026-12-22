@@ -392,6 +392,12 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
         : areas.some(isWinnowArea))
     );
   }, [registros, scope, hotels, areas]);
+  const hasHsmData = useMemo(() =>
+    registros.some((r: any) => typeof r.notas === 'string' && r.notas.startsWith('Importado de HS Manager Pro')),
+  [registros]);
+  const hasClientData = useMemo(() =>
+    registros.some((r: any) => r.registrado_por !== 'winnow-sync' && !(typeof r.notas === 'string' && r.notas.startsWith('Importado de HS Manager Pro'))),
+  [registros]);
   const [customKpiName, setCustomKpiName] = useState('');
   const [collapsedKpis, setCollapsedKpis] = useState<Set<string>>(new Set());
   const [selectedKPIHotel, setSelectedKPIHotel] = useState('');
@@ -667,6 +673,18 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
           </button>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
+          {hasClientData && (
+            <span className="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold"
+              title="Este plan tiene pesajes registrados en PPDA (siempre prevalecen sobre HS Manager Pro)">
+              Datos cliente PPDA
+            </span>
+          )}
+          {!hasClientData && hasHsmData && (
+            <span className="px-2 py-1 rounded-md bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-bold"
+              title="Datos importados desde HS Manager Pro">
+              HS Manager
+            </span>
+          )}
           {planId && hasWinnow && (
             <button type="button" onClick={() => setWinnowModalOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-bold hover:bg-indigo-100 transition-colors"
@@ -706,6 +724,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
           zonas={areas}
           currentUser={currentUser || ''}
           anioInicial={Number(comparativaMonth.slice(0, 4)) || new Date().getFullYear()}
+          hasClientData={hasClientData}
           onCerrar={() => setHsmModalOpen(false)}
           onImportado={() => { onReloadRegistros?.(); }}
         />

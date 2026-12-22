@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { BarChart2, TrendingDown, TrendingUp, Minus, Scale, Users, Building2, Euro, ChevronLeft, ChevronRight, PieChart, Leaf, CalendarDays } from 'lucide-react';
 import { Area } from '../types';
-import { FOOD_TAXONOMY } from './Forms';
+import { FOOD_TAXONOMY, normalizeFoodCategoryId } from './Forms';
 
 const FOOD_FLAT = FOOD_TAXONOMY.flatMap(g => g.items);
 
@@ -64,7 +64,9 @@ function getZonas(registros: PesajeRow[], areas: Area[], hotels: any[] = []): { 
   const ids = [...new Set(registros.map(r => r.area_id || r.areaId || '').filter(Boolean))];
   return ids.map(id => {
     const area = allAreas.find(a => a.id === id);
-    return { id, nombre: area?.nombre || id };
+    const recNombre = registros.find(r => (r.area_id || r.areaId) === id && r.area_nombre?.trim())?.area_nombre?.trim();
+    const nombre = area?.nombre?.trim() || recNombre || area?.tipoServicio?.trim() || 'Zona sin nombre';
+    return { id, nombre };
   });
 }
 
@@ -924,8 +926,10 @@ export const MeasurementChart: React.FC<Props> = ({ registros, areas, hotels = [
           const zId = r.area_id || r.areaId || '';
           if (!desgloseByZone[zId]) desgloseByZone[zId] = {};
           Object.entries(d).forEach(([catId, kg]) => {
-            desgloseTotal[catId] = (desgloseTotal[catId] || 0) + kg;
-            desgloseByZone[zId][catId] = (desgloseByZone[zId][catId] || 0) + kg;
+            const normId = normalizeFoodCategoryId(catId);
+            const kgVal = Number(kg) || 0;
+            desgloseTotal[normId] = (desgloseTotal[normId] || 0) + kgVal;
+            desgloseByZone[zId][normId] = (desgloseByZone[zId][normId] || 0) + kgVal;
           });
         });
 
@@ -980,7 +984,7 @@ export const MeasurementChart: React.FC<Props> = ({ registros, areas, hotels = [
                   <ResponsiveContainer width="100%" height={stackedData.length * 52 + 20}>
                     <BarChart data={stackedData} layout="vertical" margin={{ top: 0, right: 60, left: 0, bottom: 0 }}>
                       <XAxis type="number" hide />
-                      <YAxis type="category" dataKey="zona" tick={{ fontSize: 11, fill: '#475569' }} axisLine={false} tickLine={false} width={110} />
+                      <YAxis type="category" dataKey="zona" tick={{ fontSize: 11, fill: '#475569' }} axisLine={false} tickLine={false} width={135} />
                       <Tooltip formatter={(value: number, name: string) => {
                         const cat = FOOD_FLAT.find(f => f.id === name);
                         return [`${value.toFixed(1)} kg`, cat?.label || name];

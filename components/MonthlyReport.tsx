@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { X } from 'lucide-react';
 import { Area } from '../types';
-import { FOOD_TAXONOMY } from './Forms';
+import { FOOD_TAXONOMY, normalizeFoodCategoryId } from './Forms';
 
 const FOOD_FLAT = FOOD_TAXONOMY.flatMap(g => g.items);
 const CO2_FACTOR = 2.5;
@@ -221,7 +221,8 @@ function buildPdfHtml(p: ReportPayload): string {
     if (!cat) return '';
     const pct = p.totalKg > 0 ? (kg / p.totalKg * 100).toFixed(1) : '0';
     return `<div style="border:1.5px solid ${BORDER};border-radius:10px;padding:12px 14px;background:#f8fafc;min-width:130px;flex:1">
-      <p style="font-size:10px;font-weight:700;color:${TEXT};margin:0 0 4px">${cat.label}</p>
+      <p style="font-size:10px;font-weight:700;color:${TEXT};margin:0 0 2px">${cat.label}</p>
+      ${cat.hint ? `<p style="font-size:7.5px;color:${MUTED};margin:0 0 4px;line-height:1.2">${cat.hint}</p>` : '<div style="height:3px"></div>'}
       <p style="font-size:19px;font-weight:900;color:${cat.iconColor};margin:0;line-height:1">${fmt(kg)} kg</p>
       <p style="font-size:9px;color:${MUTED};margin:4px 0 0">${pct}% del total</p>
       <div style="height:3px;background:#e2e8f0;border-radius:2px;margin-top:6px;overflow:hidden">
@@ -572,7 +573,9 @@ export const MonthlyReport: React.FC<Props> = ({ registros, areas, hotelNombre, 
 
   const zones = useMemo(() => zonaIds.map((id, i) => {
     const recs = periodRecs.filter(r => (r.area_id||r.areaId) === id);
-    const nombre = recs[0]?.area_nombre || areas.find(a => a.id === id)?.nombre || id;
+    const area = areas.find(a => a.id === id);
+    const recNombre = recs.find(r => r.area_nombre?.trim())?.area_nombre?.trim();
+    const nombre = area?.nombre?.trim() || recNombre || area?.tipoServicio?.trim() || 'Zona sin nombre';
     return { id, nombre, color: ZONE_COLORS[i % ZONE_COLORS.length] };
   }), [zonaIds, periodRecs, areas]);
 
@@ -617,7 +620,10 @@ export const MonthlyReport: React.FC<Props> = ({ registros, areas, hotelNombre, 
   const catTotals = useMemo(() => {
     const acc: Record<string,number> = {};
     periodRecs.forEach(r => {
-      Object.entries(r.desglose_kg || {}).forEach(([k,v]) => { acc[k] = (acc[k]||0)+v; });
+      Object.entries(r.desglose_kg || {}).forEach(([k,v]) => {
+        const nk = normalizeFoodCategoryId(k);
+        acc[nk] = (acc[nk]||0)+(Number(v)||0);
+      });
     });
     return Object.entries(acc).sort(([,a],[,b]) => b-a).slice(0,8) as [string,number][];
   }, [periodRecs]);

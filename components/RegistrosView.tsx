@@ -198,7 +198,7 @@ const EntrySheet: React.FC<SheetProps> = ({ area, existing, ocupacion, onConfirm
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between flex-shrink-0"
           style={{ backgroundColor: '#00093D' }}>
           <div>
-            <p className="text-white font-bold text-base leading-none">{area.nombre}</p>
+            <p className="text-white font-bold text-base leading-none">{area.nombre?.trim() || area.tipoServicio?.trim() || 'Zona sin nombre'}</p>
             {area.tipoServicio && (
               <p className="text-[11px] mt-0.5" style={{ color: 'rgba(255,255,255,0.6)' }}>
                 {area.tipoServicio}
@@ -692,7 +692,7 @@ export const RegistrosView: React.FC<Props> = ({
       const row: PesajeRow = {
         plan_id:        planId,
         area_id:        activeZone.id,
-        area_nombre:    activeZone.nombre,
+        area_nombre:    activeZone.nombre?.trim() || activeZone.tipoServicio?.trim() || 'Zona sin nombre',
         hotel_nombre:   hotelNombre || undefined,
         fecha:          selectedDate,
         kg,
@@ -1035,7 +1035,7 @@ export const RegistrosView: React.FC<Props> = ({
                       <Scale size={20} style={{ color: registered ? '#16a34a' : '#94a3b8' }} />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-bold text-slate-800 text-base truncate">{area.nombre}</h3>
+                      <h3 className="font-bold text-slate-800 text-base truncate">{area.nombre?.trim() || area.tipoServicio?.trim() || 'Zona sin nombre'}</h3>
                       {area.tipoServicio && (
                         <p className="text-xs text-slate-400 truncate">{area.tipoServicio}</p>
                       )}

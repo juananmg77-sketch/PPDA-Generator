@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { MeasurementConfig, KPIData, MetodologiaMedicion, Area, HotelData } from '../types';
+import { MeasurementConfig, KPIData, MetodologiaMedicion, Area, HotelData, Objective } from '../types';
 import type { PesajeRow } from '../services/pesajesService';
+import { computeBaselineByWindow, applySimulatorTargets, formatSimulatorValue, BaselineWindowType, SimulatorMetricMode } from '../utils/paretoStrategy';
 import { Scale, FileBarChart, RefreshCw, Clock, User, Plus, Trash2, X,
          ChevronDown, ChevronUp, Cpu, CalendarRange, Eye, CheckSquare, Square,
          TrendingDown, TrendingUp, Minus, BarChart2, Building2,
@@ -10,7 +11,7 @@ import { ImportarHsManagerPpdaModal } from './ImportarHsManagerPpdaModal';
 import { SincronizarWinnowModal } from './SincronizarWinnowModal';
 import { KPI_CATALOG, KPI_IA_EXTRA } from '../constants';
 import { MeasurementChart } from './MeasurementChart';
-import { FOOD_TAXONOMY } from './Forms';
+import { FOOD_TAXONOMY, normalizeFoodCategoryId } from './Forms';
 
 const FOOD_MAP = Object.fromEntries(
   FOOD_TAXONOMY.flatMap(g => g.items.map(item => [item.id, item]))
@@ -129,7 +130,7 @@ const ZoneRow: React.FC<ZoneRowProps> = ({
         <div className="col-span-3 min-w-0">
           <div className="flex items-center gap-2">
             <div className={`w-2 h-2 rounded-full flex-shrink-0 ${thisMonthKg > 0 ? 'bg-brand-500' : 'bg-slate-200'}`} />
-            <span className="text-xs font-semibold text-slate-700 truncate">{area.nombre}</span>
+            <span className="text-xs font-semibold text-slate-700 truncate">{area.nombre?.trim() || area.tipoServicio?.trim() || 'Zona sin nombre'}</span>
           </div>
           <div className="flex items-center gap-2 mt-0.5 ml-4 flex-wrap">
             {hotel && <span className="text-[9px] text-slate-400">{hotel}</span>}
@@ -304,6 +305,9 @@ interface MeasurementFormProps {
   hotelNombre?: string;
   currentUser?: string;
   onReloadRegistros?: () => void;
+  objectives?: Objective[];
+  objetivoGeneralReduccion?: number;
+  onSyncTargets?: (nextObjectives: Objective[], nextGlobalPct: number, nextKpis: KPIData[]) => void;
 }
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 text-xs shadow-sm transition-all focus:border-brand-500 focus:ring-4 focus:ring-brand-500/5 focus:outline-none placeholder:text-slate-400 font-bold";
@@ -343,11 +347,40 @@ const METODOS: { tipo: MetodoTipo; label: string; sub: string; Icon: React.Eleme
 
 export const MeasurementForm: React.FC<MeasurementFormProps> = ({
   config, setConfig, registros = [], areas = [], hotels = [], scope = 'individual',
-  planId, hotelNombre, currentUser, onReloadRegistros,
+  planId, hotelNombre, currentUser, onReloadRegistros, objectives = [], onSyncTargets,
 }) => {
   const [showAddPanel, setShowAddPanel] = useState(false);
+  const [showKpiCards, setShowKpiCards] = useState(false);
   const [hsmModalOpen, setHsmModalOpen] = useState(false);
   const [winnowModalOpen, setWinnowModalOpen] = useState(false);
+  const [baselineWindow, setBaselineWindow] = useState<BaselineWindowType>('all');
+  const [metricMode, setMetricMode] = useState<SimulatorMetricMode>('kg_dia');
+  const [pctById, setPctById] = useState<Record<string, number>>({});
+
+  const simBaseline = useMemo(() => computeBaselineByWindow(registros, baselineWindow), [registros, baselineWindow]);
+  const simPreview = useMemo(() => {
+    if (!simBaseline) return null;
+    return applySimulatorTargets({
+      baseline: simBaseline,
+      pctById,
+      metricMode,
+      objectives,
+      kpis: config.kpis,
+    });
+  }, [simBaseline, pctById, metricMode, objectives, config.kpis]);
+
+  const applySimulator = (nextWindow: BaselineWindowType, nextPcts: Record<string, number>, nextMode: SimulatorMetricMode = metricMode) => {
+    const b = computeBaselineByWindow(registros, nextWindow);
+    if (!b || !onSyncTargets) return;
+    const res = applySimulatorTargets({
+      baseline: b,
+      pctById: nextPcts,
+      metricMode: nextMode,
+      objectives,
+      kpis: config.kpis,
+    });
+    onSyncTargets(res.nextObjectives, res.globalPct, res.nextKpis);
+  };
 
   const hasWinnow = useMemo(() => {
     const isWinnowArea = (a: Area) =>
@@ -408,7 +441,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
       result.push({
         area: {
           id: aid,
-          nombre: (r as any).area_nombre || 'Desperdicio (HS Manager)',
+          nombre: (r as any).area_nombre?.trim() || 'Desperdicio (HS Manager)',
           superficie: 0,
           capacidad: 0,
           numServiciosDia: 0,
@@ -457,7 +490,8 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
       const d = (r as any).desglose_kg as Record<string, number> | undefined;
       if (d) {
         Object.entries(d).forEach(([catId, kg]) => {
-          desgloseKgMes[catId] = (desgloseKgMes[catId] || 0) + kg;
+          const normId = normalizeFoodCategoryId(catId);
+          desgloseKgMes[normId] = (desgloseKgMes[normId] || 0) + (Number(kg) || 0);
         });
       }
     });
@@ -554,7 +588,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
   };
 
   // KPIs
-  const updateKPI = (id: string, field: 'frecuencia' | 'responsable' | 'lineaBase', value: string) =>
+  const updateKPI = (id: string, field: 'frecuencia' | 'responsable' | 'lineaBase' | 'meta', value: string) =>
     setConfig({ ...config, kpis: config.kpis.map(k => k.id === id ? { ...k, [field]: value } : k) });
 
   const removeKPI = (id: string) =>
@@ -567,21 +601,21 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
   const setHotelKPIs = (hotelName: string, kpis: KPIData[]) =>
     setConfig({ ...config, kpisPorHotel: { ...config.kpisPorHotel, [hotelName]: kpis } });
 
-  const updateHotelKPI = (hotelName: string, id: string, field: 'frecuencia' | 'responsable' | 'lineaBase', value: string) =>
+  const updateHotelKPI = (hotelName: string, id: string, field: 'frecuencia' | 'responsable' | 'lineaBase' | 'meta', value: string) =>
     setHotelKPIs(hotelName, getHotelKPIs(hotelName).map(k => k.id === id ? { ...k, [field]: value } : k));
 
   const removeHotelKPI = (hotelName: string, id: string) =>
     setHotelKPIs(hotelName, getHotelKPIs(hotelName).filter(k => k.id !== id));
 
-  const addKPIToHotel = (hotelName: string, item: { id: string; nombre: string; frecuencia: string; responsable: string }) => {
+  const addKPIToHotel = (hotelName: string, item: { id: string; nombre: string; frecuencia: string; responsable: string; formula?: string; fuenteDatos?: string }) => {
     const existing = getHotelKPIs(hotelName);
     if (existing.find(k => k.id === item.id)) return;
-    setHotelKPIs(hotelName, [...existing, { id: item.id, nombre: item.nombre, selected: true, frecuencia: item.frecuencia, responsable: item.responsable, lineaBase: '' }]);
+    setHotelKPIs(hotelName, [...existing, { id: item.id, nombre: item.nombre, selected: true, frecuencia: item.frecuencia, responsable: item.responsable, lineaBase: '', meta: '', formula: item.formula, fuenteDatos: item.fuenteDatos }]);
   };
 
-  const addFromCatalog = (item: { id: string; nombre: string; frecuencia: string; responsable: string }) => {
+  const addFromCatalog = (item: { id: string; nombre: string; frecuencia: string; responsable: string; formula?: string; fuenteDatos?: string }) => {
     if (config.kpis.find(k => k.id === item.id)) return;
-    const newKpi: KPIData = { id: item.id, nombre: item.nombre, selected: true, frecuencia: item.frecuencia, responsable: item.responsable, lineaBase: '' };
+    const newKpi: KPIData = { id: item.id, nombre: item.nombre, selected: true, frecuencia: item.frecuencia, responsable: item.responsable, lineaBase: '', meta: '', formula: item.formula, fuenteDatos: item.fuenteDatos };
     setConfig({ ...config, kpis: [...config.kpis, newKpi] });
   };
 
@@ -1005,6 +1039,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
                         <th className="text-left px-3 py-2 font-black text-slate-500 text-[10px] uppercase tracking-wider w-28">Frecuencia</th>
                         <th className="text-left px-3 py-2 font-black text-slate-500 text-[10px] uppercase tracking-wider w-36">Responsable</th>
                         <th className="text-left px-3 py-2 font-black text-slate-500 text-[10px] uppercase tracking-wider w-28">Línea Base</th>
+                        <th className="text-left px-3 py-2 font-black text-slate-500 text-[10px] uppercase tracking-wider w-28">Meta</th>
                         <th className="px-3 py-2 w-8" />
                       </tr>
                     </thead>
@@ -1030,6 +1065,12 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
                               className="w-full rounded border border-slate-200 px-2 py-1 text-xs font-bold text-slate-800 focus:border-brand-400 focus:outline-none bg-white"
                               placeholder="Valor actual" />
                           </td>
+                          <td className="px-2 py-1.5 border-b border-slate-100">
+                            <input type="text" value={kpi.meta || ''}
+                              onChange={e => updateHotelKPI(selectedKPIHotel, kpi.id, 'meta', e.target.value)}
+                              className="w-full rounded border border-slate-200 px-2 py-1 text-xs font-bold text-slate-800 focus:border-brand-400 focus:outline-none bg-white"
+                              placeholder="Ej: -20%" />
+                          </td>
                           <td className="px-2 py-1.5 border-b border-slate-100 text-center">
                             <button type="button" onClick={() => removeHotelKPI(selectedKPIHotel, kpi.id)}
                               className="text-slate-300 hover:text-red-400 transition-colors">
@@ -1040,7 +1081,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
                       ))}
                       {hotelKPIs.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="px-3 py-4 text-center text-xs text-slate-400 italic">
+                          <td colSpan={6} className="px-3 py-4 text-center text-xs text-slate-400 italic">
                             No hay KPIs. Añade desde el catálogo.
                           </td>
                         </tr>
@@ -1071,8 +1112,8 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
         );
       })()}
 
-      {/* ── SECCIÓN 2 (oculta): KPIs legacy — mantenemos datos pero no mostramos UI ── */}
-      {false && <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+      {/* ── SECCIÓN 2: KPIs para planes individuales ── */}
+      {scope !== 'corporate' && <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-5">
           <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
             <Scale size={16} className="text-brand-600" /> Indicadores Clave (KPIs)
@@ -1080,7 +1121,204 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
           <span className="text-[10px] font-bold text-slate-400">{config.kpis.length} activo{config.kpis.length !== 1 ? 's' : ''}</span>
         </div>
 
-        {/* KPI activos */}
+        {/* Simulador interactivo de Línea Base y Metas por Área / Servicio */}
+        {simBaseline && simPreview && (
+          <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                  Simulador de Línea Base y Objetivos por Área / Servicio
+                </h4>
+                <p className="text-[10px] text-slate-500">
+                  Elige el período base ({simBaseline.startDate} a {simBaseline.endDate} · {simBaseline.dias} días) y ajusta cada %: los objetivos y KPIs globales se recalculan solos.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap gap-1 bg-white p-1 rounded-lg border border-slate-200">
+                  {([
+                    ['all', 'Todo el período'],
+                    ['q1', '1er Trimestre (90d)'],
+                    ['last90', 'Últimos 90d'],
+                    ['m1', '1er Mes (30d)'],
+                  ] as [BaselineWindowType, string][]).map(([wKey, wLabel]) => (
+                    <button
+                      key={wKey}
+                      type="button"
+                      onClick={() => {
+                        setBaselineWindow(wKey);
+                        applySimulator(wKey, pctById, metricMode);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-black transition-all ${
+                        baselineWindow === wKey
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {wLabel}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1 bg-white p-1 rounded-lg border border-slate-200">
+                  {([
+                    ['kg_dia', 'kg/día', true],
+                    ['kg_totales', 'kg absolutos', true],
+                    ['kg_comensal', 'kg/comensal', simBaseline.totalComensales > 0],
+                    ['kg_estancia', 'kg/estancia', simBaseline.totalEstancias > 0],
+                  ] as [SimulatorMetricMode, string, boolean][])
+                    .filter(([, , enabled]) => enabled)
+                    .map(([mKey, mLabel]) => (
+                      <button
+                        key={mKey}
+                        type="button"
+                        onClick={() => {
+                          setMetricMode(mKey);
+                          applySimulator(baselineWindow, pctById, mKey);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-black transition-all ${
+                          metricMode === mKey
+                            ? 'bg-slate-900 text-white shadow-sm'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {mLabel}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-lg border border-slate-200 divide-y divide-slate-100">
+              {simBaseline.rows.map(row => {
+                const pct = Math.max(0, Math.min(90, pctById[row.id] ?? row.defaultPct));
+                const fmtRow = formatSimulatorValue(row.baseKgTotal, row.baseKgDay, simBaseline, metricMode);
+                const targetVal = fmtRow.value * (1 - pct / 100);
+                const linkedObj = objectives.find(o => {
+                  if (!o.selected) return false;
+                  const d = (o.descripcion || '').toLowerCase();
+                  if (row.zoneType === 'cocina') return d.includes('cocina') || d.includes('elaboración') || d.includes('elaboracion');
+                  if (row.zoneType === 'buffet') return d.includes('buffet');
+                  if (row.zoneType === 'personal') return !d.includes('formación') && !d.includes('formacion') && d.includes('personal');
+                  if (row.zoneType === 'plato') return d.includes('platos de clientes') || d.includes('devoluc');
+                  if (row.zoneType === 'almacen') return d.includes('almacén') || d.includes('almacen') || d.includes('caducidad');
+                  return false;
+                });
+                return (
+                  <div key={row.id} className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-[180px] flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {linkedObj && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            {linkedObj.codigo}
+                          </span>
+                        )}
+                        <span className="text-xs font-black text-slate-800">{row.label}</span>
+                      </div>
+                      {row.sublabel && <div className="text-[10px] text-slate-400 mt-0.5">{row.sublabel}</div>}
+                    </div>
+                    <div className="text-right min-w-[95px]">
+                      <div className="text-[9px] font-black uppercase text-slate-400">Línea Base</div>
+                      <div className="text-xs font-black text-slate-700">{fmtRow.value.toFixed(fmtRow.decimals)} {fmtRow.unit}</div>
+                    </div>
+                    <div className="flex items-center gap-2 min-w-[180px]">
+                      <input
+                        type="range"
+                        min={0}
+                        max={60}
+                        step={1}
+                        value={pct}
+                        onChange={e => {
+                          const next = { ...pctById, [row.id]: Number(e.target.value) };
+                          setPctById(next);
+                          applySimulator(baselineWindow, next, metricMode);
+                        }}
+                        className="w-24 accent-emerald-600 cursor-pointer"
+                      />
+                      <div className="flex items-center border border-slate-300 rounded-md px-1.5 py-0.5 bg-slate-50">
+                        <span className="text-[10px] font-black text-emerald-700 mr-0.5">-</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={90}
+                          value={pct}
+                          onChange={e => {
+                            const val = Math.max(0, Math.min(90, Number(e.target.value) || 0));
+                            const next = { ...pctById, [row.id]: val };
+                            setPctById(next);
+                            applySimulator(baselineWindow, next, metricMode);
+                          }}
+                          className="w-9 text-xs font-black text-slate-900 bg-transparent focus:outline-none text-right"
+                        />
+                        <span className="text-[10px] font-black text-slate-500 ml-0.5">%</span>
+                      </div>
+                    </div>
+                    <div className="text-right min-w-[105px]">
+                      <div className="text-[9px] font-black uppercase text-emerald-600">Objetivo</div>
+                      <div className="text-xs font-black text-emerald-700">{targetVal.toFixed(fmtRow.decimals)} {fmtRow.unit}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-emerald-200 rounded-lg px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <div>
+                  <span className="text-[9px] font-black uppercase text-slate-400 block">Base Global</span>
+                  <span className="font-black text-slate-800">{simPreview.globalBaseValue.toFixed(simPreview.globalDecimals)} {simPreview.globalUnit}</span>
+                  {metricMode !== 'kg_comensal' && simBaseline.kgPorComensal !== null && (
+                    <span className="text-[10px] text-slate-500 ml-1">({simBaseline.kgPorComensal.toFixed(3)} kg/com.)</span>
+                  )}
+                </div>
+                <span className="text-slate-300 font-black">→</span>
+                <div>
+                  <span className="text-[9px] font-black uppercase text-emerald-600 block">Objetivo Global</span>
+                  <span className="font-black text-emerald-700">{simPreview.globalTargetValue.toFixed(simPreview.globalDecimals)} {simPreview.globalUnit}</span>
+                  {metricMode !== 'kg_comensal' && simPreview.targetComensal !== null && (
+                    <span className="text-[10px] text-emerald-600 ml-1">({simPreview.targetComensal.toFixed(3)} kg/com.)</span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1 text-xs font-black px-3 py-1 rounded-full bg-emerald-600 text-white cursor-text">
+                  <span>Reducción global: -</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={90}
+                    step={0.5}
+                    value={simPreview.globalPct}
+                    onChange={e => {
+                      const val = Math.max(0, Math.min(90, Number(e.target.value) || 0));
+                      const next: Record<string, number> = {};
+                      simBaseline.rows.forEach(r => { next[r.id] = val; });
+                      setPctById(next);
+                      applySimulator(baselineWindow, next, metricMode);
+                    }}
+                    className="w-12 bg-emerald-700/80 text-white text-center rounded px-1 py-0.5 text-xs font-black focus:outline-none focus:ring-2 focus:ring-white/60"
+                  />
+                  <span>%</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* KPI activos: si hay simulador, van plegados por defecto para no duplicar la vista */}
+        {simBaseline && (
+          <button
+            type="button"
+            onClick={() => setShowKpiCards(v => !v)}
+            className="w-full flex items-center justify-between px-4 py-2.5 mb-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-600 transition-colors"
+          >
+            <span>
+              Detalle de KPIs en el Informe ({config.kpis.length} sincronizados · Frecuencia y Responsable)
+            </span>
+            {showKpiCards ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </button>
+        )}
+
+        {(!simBaseline || showKpiCards) && (
+        <>
         <div className="space-y-3 mb-4">
           {config.kpis.map(kpi => {
             const isCollapsed = collapsedKpis.has(kpi.id);
@@ -1098,7 +1336,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
                   </button>
                 </div>
                 {!isCollapsed && (
-                  <div className="px-4 pb-4 pt-1 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="px-4 pb-4 pt-1 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <label className="block">
                       <span className={labelClass}>Frecuencia</span>
                       <div className="relative">
@@ -1120,6 +1358,11 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
                       <input type="text" value={kpi.lineaBase || ''} onChange={e => updateKPI(kpi.id, 'lineaBase', e.target.value)}
                         className={inputClass} placeholder="Valor actual" />
                     </label>
+                    <label className="block">
+                      <span className={labelClass}>Meta / Objetivo</span>
+                      <input type="text" value={kpi.meta || ''} onChange={e => updateKPI(kpi.id, 'meta', e.target.value)}
+                        className={inputClass} placeholder="Ej: -20% vs base" />
+                    </label>
                   </div>
                 )}
               </div>
@@ -1129,6 +1372,8 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
             <p className="text-center text-xs text-slate-400 py-6 italic">No hay KPIs activos. Añade al menos uno.</p>
           )}
         </div>
+        </>
+        )}
 
         {/* Panel añadir */}
         {showAddPanel ? (

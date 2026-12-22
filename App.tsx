@@ -142,6 +142,8 @@ const App: React.FC = () => {
   const [registrosPlanId,   setRegistrosPlanId]   = useState<string>('');
   const [registrosHotel,    setRegistrosHotel]    = useState<string>('');
   const [registrosPlanData, setRegistrosPlanData] = useState<any>(null);
+  const [registrosReturnView, setRegistrosReturnView] = useState<'dashboard' | 'wizard'>('dashboard');
+  const [showRegistrosHotelPicker, setShowRegistrosHotelPicker] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -673,9 +675,9 @@ const App: React.FC = () => {
       setView('wizard');
   };
 
-  // --- CARGAR PESAJES DESDE SUPABASE cuando hay planId y se llega al paso 5 ---
+  // --- CARGAR PESAJES DESDE SUPABASE cuando hay planId y se entra en Diagnóstico (3), Objetivos (4), Seguimiento (5), Medición (6) o Informe (7) ---
   useEffect(() => {
-    if (!state.planId || state.step !== 6) return;
+    if (!state.planId || ![3, 4, 5, 6, 7].includes(state.step)) return;
     pesajesService.fetchByPlan(state.planId)
       .then(rows => setPesajesDB(rows))
       .catch(e => console.warn('No se pudieron cargar pesajes:', e.message));
@@ -797,6 +799,7 @@ const App: React.FC = () => {
             setRegistrosPlanId(planId);
             setRegistrosHotel(hotelNombre);
             setRegistrosPlanData(data);
+            setRegistrosReturnView('dashboard');
             setView('registros');
           }}
           onLogout={handleLogout}
@@ -813,7 +816,12 @@ const App: React.FC = () => {
         hotelNombre={registrosHotel}
         planData={registrosPlanData}
         currentUser={currentUser || ''}
-        onBack={() => setView('dashboard')}
+        onBack={() => {
+          if (registrosReturnView === 'wizard' && state.planId && state.step === 6) {
+            pesajesService.fetchByPlan(state.planId).then(setPesajesDB).catch(() => {});
+          }
+          setView(registrosReturnView);
+        }}
       />
     );
   }
@@ -1270,6 +1278,38 @@ const App: React.FC = () => {
               {isSyncing ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
               <span>{isSyncing ? 'Guardando...' : 'Guardar'}</span>
             </button>
+            {currentUserRole !== 'viewer' && state.planId && (
+              <button
+                onClick={() => {
+                  if (state.scope === 'corporate') {
+                    const names = (state.hotels || []).map(h => h.nombreComercial).filter(Boolean);
+                    if (names.length === 1) {
+                      setRegistrosPlanId(state.planId!);
+                      setRegistrosHotel(names[0]);
+                      setRegistrosPlanData(state);
+                      setRegistrosReturnView('wizard');
+                      setView('registros');
+                    } else if (names.length > 1) {
+                      setShowRegistrosHotelPicker(true);
+                    } else {
+                      alert('Añade primero al menos un hotel en Identificación para abrir su vista de pesajes.');
+                    }
+                  } else {
+                    const hName = state.hotelData.nombreComercial || state.originalHotelName || 'Hotel';
+                    setRegistrosPlanId(state.planId!);
+                    setRegistrosHotel(hName);
+                    setRegistrosPlanData(state);
+                    setRegistrosReturnView('wizard');
+                    setView('registros');
+                  }
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-500/25 hover:bg-emerald-500/40 transition-all border border-emerald-300/40"
+                title="Abrir la vista cliente de registro diario de pesajes para este hotel"
+              >
+                <Scale size={13} />
+                <span className="hidden md:inline">Vista cliente · Pesajes</span>
+              </button>
+            )}
             {currentUserRole !== 'viewer' && (
               planEstado === 'Cerrado' ? (
                 <button onClick={handleReopenPlan} disabled={isSyncing}
@@ -1299,6 +1339,42 @@ const App: React.FC = () => {
         </div>
       </div>
     </header>
+
+    {showRegistrosHotelPicker && (
+      <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setShowRegistrosHotelPicker(false)}>
+        <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Scale size={15} className="text-emerald-600" />
+                Vista cliente · Registro de pesajes
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">Elige el hotel de {state.society?.razonSocial || 'la cadena'} que quieres ver:</p>
+            </div>
+            <button className="p-1 rounded-lg text-slate-400 hover:text-slate-700" onClick={() => setShowRegistrosHotelPicker(false)}><X size={16} /></button>
+          </div>
+          <div className="space-y-1.5 max-h-72 overflow-y-auto">
+            {(state.hotels || []).map((h, i) => (
+              <button
+                key={`${h.nombreComercial}-${i}`}
+                onClick={() => {
+                  setShowRegistrosHotelPicker(false);
+                  setRegistrosPlanId(state.planId!);
+                  setRegistrosHotel(h.nombreComercial);
+                  setRegistrosPlanData(state);
+                  setRegistrosReturnView('wizard');
+                  setView('registros');
+                }}
+                className="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 transition-colors flex items-center justify-between"
+              >
+                <span className="text-xs font-bold text-slate-800">{h.nombreComercial}</span>
+                <ChevronRight size={14} className="text-slate-400" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    )}
 
     {/* ── Layout: sidebar + contenido ── */}
     <div className="flex flex-1 overflow-hidden">
@@ -1455,6 +1531,7 @@ const App: React.FC = () => {
               onChange={(d) => setState(s => ({ ...s, diagnosisData: d }))}
               scope={state.scope}
               hotels={state.hotels}
+              registros={pesajesDB}
             />
           </div>
         )}
@@ -1464,13 +1541,26 @@ const App: React.FC = () => {
             <header className="border-b border-slate-200 pb-2">
                 <h2 className="text-2xl font-black text-slate-900 tracking-tight">Estrategia SMART</h2>
             </header>
-            <ObjectiveSelection objectives={state.objectives} setObjectives={(o) => setState(s => ({ ...s, objectives: o }))} phases={getPhasesForPlan(state.planId)} />
+            <ObjectiveSelection
+              objectives={state.objectives}
+              setObjectives={(o) => setState(s => ({ ...s, objectives: o }))}
+              phases={getPhasesForPlan(state.planId)}
+              registros={pesajesDB}
+              kpis={state.measurementConfig.kpis}
+              objetivoGeneralReduccion={state.objetivoGeneralReduccion}
+              canUseMirrorAssistant={currentUserRole !== 'viewer'}
+              onApplyProposal={(nextObjectives, nextKpis) => setState(s => ({
+                ...s,
+                objectives: nextObjectives,
+                measurementConfig: { ...s.measurementConfig, kpis: nextKpis },
+              }))}
+            />
           </div>
         )}
 
         {state.step === 5 && (
            <div className="space-y-6">
-              <TrackingView objectives={state.objectives} setObjectives={(o) => setState(s => ({ ...s, objectives: o }))} currentYear={state.currentTrackingYear} setCurrentYear={(y) => setState(s => ({...s, currentTrackingYear: y}))} phases={getPhasesForPlan(state.planId)} />
+              <TrackingView objectives={state.objectives} setObjectives={(o) => setState(s => ({ ...s, objectives: o }))} currentYear={state.currentTrackingYear} setCurrentYear={(y) => setState(s => ({...s, currentTrackingYear: y}))} phases={getPhasesForPlan(state.planId)} registros={pesajesDB} kpis={state.measurementConfig.kpis} />
            </div>
         )}
 
@@ -1495,6 +1585,16 @@ const App: React.FC = () => {
                   pesajesService.fetchByPlan(state.planId).then(setPesajesDB).catch(() => {});
                 }
               }}
+              objectives={state.objectives}
+              objetivoGeneralReduccion={state.objetivoGeneralReduccion}
+              onSyncTargets={(nextObjectives, nextGlobalPct, nextKpis) =>
+                setState(s => ({
+                  ...s,
+                  objectives: nextObjectives,
+                  objetivoGeneralReduccion: nextGlobalPct,
+                  measurementConfig: { ...s.measurementConfig, kpis: nextKpis },
+                }))
+              }
             />
           </div>
         )}
@@ -1503,6 +1603,7 @@ const App: React.FC = () => {
             <FinalReport
                 state={state}
                 setState={setState}
+                registros={pesajesDB}
                 onCloudSave={handleCloudSave}
                 onSaveNewVersion={currentUserRole !== 'viewer' ? handleClosePlan : undefined}
                 isSyncing={isSyncing}

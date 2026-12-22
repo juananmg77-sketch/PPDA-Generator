@@ -1,7 +1,8 @@
 // Plan de Circularidad (Ley 3/2022 Illes Balears) · HS GREEN. Biblioteca de planes guardados en la base (circ_planes) y un ejemplo de demostración que vive en el navegador (localStorage).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Building2, Settings, Gauge, ListChecks, ClipboardCheck, Scale, FileCheck, LayoutDashboard, Plus, Trash2, CheckCircle2, AlertTriangle, Printer, Download, RotateCcw, Lock, Unlock, TrendingUp, TrendingDown, Minus, Loader2, X, CloudDownload } from 'lucide-react';
+import { ArrowLeft, Building2, Settings, Gauge, ListChecks, ClipboardCheck, Scale, FileCheck, LayoutDashboard, Plus, Trash2, CheckCircle2, AlertTriangle, Printer, Download, RotateCcw, Lock, Unlock, TrendingUp, TrendingDown, Minus, Loader2, X, CloudDownload, Flame } from 'lucide-react';
 import { ImportarHsManagerCircularidadModal } from './ImportarHsManagerCircularidadModal';
+import { ImportarHuellaCircularidadModal } from './ImportarHuellaCircularidadModal';
 import { AREAS, CATEGORIAS_HOTEL, INDICADORES, MEDIDAS, ORDEN_AREAS, REQUISITOS, tablaCamas } from '../circularidad/catalogo';
 import type { Area, CategoriaHotel, EstadoReq } from '../circularidad/catalogo';
 import { TRIMESTRES, camas, completitud, cumplimiento, evolucion, nombreArea, progresoAccion, progresoObjetivo, progresoPlan, progresoPorArea, resumenCumplimiento, valorIndicador, vacioSeg } from '../circularidad/plan';
@@ -57,7 +58,7 @@ const Tendencia: React.FC<{ t: string }> = ({ t }) => t === 'mejora' ? <span cla
 const ESTADOS: Array<[EstadoReq, string, string]> = [['cumple', 'Cumple', 'bg-green-100 text-green-800'], ['parcial', 'Parcial', 'bg-amber-100 text-amber-800'], ['no', 'No cumple', 'bg-red-100 text-red-800'], ['na', 'No aplica', 'bg-slate-100 text-slate-600'], ['pendiente', 'Pendiente', 'bg-slate-100 text-slate-700']];
 
 type Guardado = 'guardado' | 'guardando' | 'error';
-const Editor: React.FC<{ plan0: Plan; demo: boolean; claveLocal?: string; etiqueta?: string; onSalir: () => void; currentUser: string; onGuardar?: (p: Plan) => Promise<void> }> = ({ plan0, demo, claveLocal, etiqueta, onSalir, currentUser, onGuardar }) => {
+const Editor: React.FC<{ plan0: Plan; organizacionId?: string; demo: boolean; claveLocal?: string; etiqueta?: string; onSalir: () => void; currentUser: string; onGuardar?: (p: Plan) => Promise<void> }> = ({ plan0, organizacionId, demo, claveLocal, etiqueta, onSalir, currentUser, onGuardar }) => {
   const onBack = onSalir;
   const [plan, setPlan] = useState<Plan>(() => migrarPlan(plan0));
   const [guardado, setGuardado] = useState<Guardado>('guardado');
@@ -176,7 +177,7 @@ const Editor: React.FC<{ plan0: Plan; demo: boolean; claveLocal?: string; etique
             </div>
           )}
           {tab === 'resumen' && <Resumen plan={plan} anio={anio} filasC={filasC} irA={setTab} />}
-          {tab === 'indicadores' && <IndicadoresPanel plan={plan} anio={anio} cambiar={cambiar} aniosOpc={aniosOpc} setAnio={setAnio} />}
+          {tab === 'indicadores' && <IndicadoresPanel plan={plan} organizacionId={organizacionId} anio={anio} cambiar={cambiar} aniosOpc={aniosOpc} setAnio={setAnio} />}
           {tab === 'plan' && <PlanPanel plan={plan} anio={anio} cambiar={cambiar} onCatalogo={() => setModalMedida(true)} />}
           {tab === 'seguimiento' && <SeguimientoPanel plan={plan} anio={anio} cambiar={cambiar} cerrado={cerradoAnio} />}
           {tab === 'cumplimiento' && <CumplimientoPanel plan={plan} anio={anio} filasC={filasC} cambiar={cambiar} />}
@@ -356,13 +357,23 @@ const Equipo: React.FC<{ plan: Plan; cambiar: (f: (p: Plan) => Plan) => void }> 
   );
 };
 
-const IndicadoresPanel: React.FC<{ plan: Plan; anio: number; cambiar: (f: (p: Plan) => Plan) => void; aniosOpc: number[]; setAnio: (a: number) => void }> = ({ plan, anio, cambiar, setAnio }) => {
+const IndicadoresPanel: React.FC<{ plan: Plan; organizacionId?: string; anio: number; cambiar: (f: (p: Plan) => Plan) => void; aniosOpc: number[]; setAnio: (a: number) => void }> = ({ plan, organizacionId, anio, cambiar, setAnio }) => {
   const ant = anio - 1;
   const anios = [...new Set([...Object.keys(plan.datos).map(Number), anio])].sort((a, b) => a - b);
+  const anterior = anios[0] - 1;
   const siguiente = anios[anios.length - 1] + 1;
   const dentroVigencia = siguiente <= plan.ficha.vigenciaHasta;
   const [vista, setVista] = useState<'datos' | 'evolucion'>('evolucion');
   const [hsmAbierto, setHsmAbierto] = useState(false);
+  const [huellaAbierto, setHuellaAbierto] = useState(false);
+  const anioAnterior = () => {
+    cambiar((p) => ({
+      ...p,
+      datos: { ...p.datos, [anterior]: p.datos[anterior] ?? {} },
+      ficha: { ...p.ficha, vigenciaDesde: Math.min(p.ficha.vigenciaDesde, anterior) },
+    }));
+    setAnio(anterior);
+  };
   const nuevoAnio = () => { cambiar((p) => ({ ...p, datos: { ...p.datos, [siguiente]: p.datos[siguiente] ?? {} } })); setAnio(siguiente); };
   const setDato = (campo: string, v: string) => cambiar((p) => ({ ...p, datos: { ...p.datos, [anio]: { ...(p.datos[anio] ?? {}), [campo]: v === '' ? undefined : Number(v) } } }));
   const comp = completitud(plan, anio);
@@ -375,6 +386,8 @@ const IndicadoresPanel: React.FC<{ plan: Plan; anio: number; cambiar: (f: (p: Pl
       </div>
       {vista === 'evolucion' ? <Evolucion plan={plan} anio={anios[anios.length - 1]} /> : <>
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Año de evaluación">
+        <button onClick={anioAnterior} title={`Añadir año histórico ${anterior}`}
+          className="px-2.5 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 inline-flex items-center gap-1"><Plus size={13} /> {anterior}</button>
         {anios.map((a) => (
           <button key={a} role="tab" aria-selected={a === anio} onClick={() => setAnio(a)}
             className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${a === anio ? 'text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}`}
@@ -382,13 +395,25 @@ const IndicadoresPanel: React.FC<{ plan: Plan; anio: number; cambiar: (f: (p: Pl
         ))}
         <button onClick={nuevoAnio} disabled={!dentroVigencia} title={dentroVigencia ? `Añadir ${siguiente} y entrar sus datos por área` : `El plan termina en ${plan.ficha.vigenciaHasta}: renueve el plan para seguir`}
           className="px-3 py-2 rounded-lg text-sm font-bold bg-green-50 text-green-800 border border-green-200 hover:bg-green-100 disabled:opacity-40 inline-flex items-center gap-1"><Plus size={15} /> {siguiente}</button>
-        <button onClick={() => setHsmAbierto(true)}
-          className="ml-auto px-3 py-2 rounded-lg text-xs font-bold bg-white text-blue-800 border border-blue-200 hover:bg-blue-50 inline-flex items-center gap-1.5 shadow-sm">
-          <CloudDownload size={14} /> Importar de HS Manager Pro
-        </button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {organizacionId && (
+            <button onClick={() => setHuellaAbierto(true)}
+              className="px-3 py-2 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 inline-flex items-center gap-1.5 shadow-sm"
+              title="Importar emisiones totales e históricos desde los inventarios de Huella de Carbono">
+              <Flame size={14} /> Traer de Huella de Carbono
+            </button>
+          )}
+          <button onClick={() => setHsmAbierto(true)}
+            className="px-3 py-2 rounded-lg text-xs font-bold bg-white text-blue-800 border border-blue-200 hover:bg-blue-50 inline-flex items-center gap-1.5 shadow-sm">
+            <CloudDownload size={14} /> Importar de HS Manager Pro
+          </button>
+        </div>
       </div>
+      {huellaAbierto && organizacionId && (
+        <ImportarHuellaCircularidadModal organizacionId={organizacionId} plan={plan} cambiar={cambiar} onCerrar={() => setHuellaAbierto(false)} onAnioSeleccionado={setAnio} />
+      )}
       {hsmAbierto && <ImportarHsManagerCircularidadModal plan={plan} anio={anio} cambiar={cambiar} onCerrar={() => setHsmAbierto(false)} />}
-      <p className="text-xs text-slate-600">Introduzca los datos del año {anio}; el valor del indicador se calcula solo. El kg CO₂e por pernoctación procede del cálculo de Huella y los residuos de los pesajes del PPDA (conexión prevista; por ahora se introducen a mano).</p>
+      <p className="text-xs text-slate-600">Introduzca los datos del año {anio}; el valor del indicador se calcula solo. Puede traer el dato de huella e históricos desde <strong>Traer de Huella de Carbono</strong> o consumos/residuos desde <strong>Importar de HS Manager Pro</strong>.</p>
       {ORDEN_AREAS.map((a) => (
         <details key={a} className="no-glass bg-white rounded-2xl border border-slate-300 shadow-sm" open style={{ borderLeft: `4px solid ${AREAS[a].color}` }}>
           <summary className="cursor-pointer px-4 py-2.5 flex items-center gap-3"><span className="w-3 h-3 rounded-full" style={{ background: AREAS[a].color }} /><span className="text-sm font-bold text-slate-800 flex-1">{AREAS[a].nombre}</span><span className="text-[11px] font-semibold text-slate-500">{comp[a].con}/{comp[a].total} con dato</span></summary>
@@ -871,13 +896,14 @@ const cargarBorrador = (): Plan => {
 };
 
 const CircularidadView: React.FC<{ onBack: () => void; currentUser: string }> = ({ onBack, currentUser }) => {
-  const [abierto, setAbierto] = useState<{ id: string | null; plan: Plan; claveLocal?: string; etiqueta?: string } | null>(null);
+  const [abierto, setAbierto] = useState<{ id: string | null; organizacionId?: string; plan: Plan; claveLocal?: string; etiqueta?: string } | null>(null);
   const [nombreNuevo, setNombreNuevo] = useState('');
   const [planes, setPlanes] = useState<FilaPlan[]>([]);
   const [orgs, setOrgs] = useState<Organizacion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [orgNueva, setOrgNueva] = useState('');
+  const [anioInicioNuevo, setAnioInicioNuevo] = useState<number>(() => new Date().getFullYear());
   const [creando, setCreando] = useState(false);
 
   const recargar = async () => {
@@ -890,7 +916,10 @@ const CircularidadView: React.FC<{ onBack: () => void; currentUser: string }> = 
 
   const abrir = async (id: string) => {
     setError('');
-    try { setAbierto({ id, plan: await circularidadService.abrir(id) }); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try {
+      const fila = planes.find((p) => p.id === id);
+      setAbierto({ id, organizacionId: fila?.organizacion_id, plan: await circularidadService.abrir(id) });
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   const crear = async () => {
     const esNueva = orgNueva === NUEVA_ORG;
@@ -900,16 +929,16 @@ const CircularidadView: React.FC<{ onBack: () => void; currentUser: string }> = 
       const org = esNueva ? await huellaService.crearOrganizacion({ nombre: nombreNuevo.trim() }) : orgs.find((o) => o.id === orgNueva)!;
       const centros = await huellaService.centros(org.id).catch(() => []);
       const uno = centros.length === 1 ? centros[0] : undefined;
-      const plan = planVacio({ establecimiento: org.nombre, empresa: org.nombre, direccion: uno?.direccion ?? org.direccion ?? '', habitaciones: uno?.unidades_alojamiento ?? undefined });
+      const plan = planVacio({ establecimiento: org.nombre, empresa: org.nombre, direccion: uno?.direccion ?? org.direccion ?? '', habitaciones: uno?.unidades_alojamiento ?? undefined }, anioInicioNuevo);
       const fila = await circularidadService.crear(org.id, plan);
       setNombreNuevo(''); setOrgNueva('');
-      setAbierto({ id: fila.id, plan: fila.plan });
+      setAbierto({ id: fila.id, organizacionId: org.id, plan: fila.plan });
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setCreando(false); }
   };
   const salir = () => { setAbierto(null); void recargar(); };
 
-  if (abierto) return <Editor key={abierto.id ?? abierto.claveLocal ?? 'demo'} plan0={abierto.plan} demo={abierto.id === null} claveLocal={abierto.claveLocal} etiqueta={abierto.etiqueta} currentUser={currentUser} onSalir={salir} onGuardar={abierto.id ? (p) => circularidadService.guardar(abierto.id!, p) : undefined} />;
+  if (abierto) return <Editor key={abierto.id ?? abierto.claveLocal ?? 'demo'} plan0={abierto.plan} organizacionId={abierto.organizacionId} demo={abierto.id === null} claveLocal={abierto.claveLocal} etiqueta={abierto.etiqueta} currentUser={currentUser} onSalir={salir} onGuardar={abierto.id ? (p) => circularidadService.guardar(abierto.id!, p) : undefined} />;
 
   const sinPlan = orgs.filter((o) => !planes.some((p) => p.organizacion_id === o.id));
   const nombreOrg = (id: string) => orgs.find((o) => o.id === id)?.nombre;
@@ -931,6 +960,11 @@ const CircularidadView: React.FC<{ onBack: () => void; currentUser: string }> = 
               <option value={NUEVA_ORG}>＋ Nueva organización (empezar desde cero)…</option>
             </select>
             {orgNueva === NUEVA_ORG && <input className={`${input} flex-1 min-w-[220px]`} value={nombreNuevo} onChange={(e) => setNombreNuevo(e.target.value)} placeholder="Nombre del establecimiento o empresa" aria-label="Nombre de la nueva organización" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') void crear(); }} />}
+            <select className={`${input} w-auto`} value={anioInicioNuevo} onChange={(e) => setAnioInicioNuevo(Number(e.target.value))} aria-label="Año de inicio del plan" title="Año de inicio de vigencia del plan (5 años)">
+              {Array.from({ length: new Date().getFullYear() + 2 - 2020 }, (_, i) => 2020 + i).map((a) => (
+                <option key={a} value={a}>Inicio {a} ({a}–{a + 4})</option>
+              ))}
+            </select>
             <button className={btnP} disabled={!orgNueva || (orgNueva === NUEVA_ORG && !nombreNuevo.trim()) || creando} onClick={() => void crear()}>{creando ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Crear plan</button>
           </div>
           <p className="text-xs text-slate-500 mt-2">Se crea un plan por establecimiento. Si la organización ya existe (son las de Huella de carbono), la ficha se rellena con sus datos; si es nueva, se crea la organización y el plan parte de cero, y los datos se completan en la configuración del establecimiento (engranaje).</p>

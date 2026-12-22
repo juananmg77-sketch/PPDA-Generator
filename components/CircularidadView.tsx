@@ -286,12 +286,13 @@ const BuscadorSuiteCompacto: React.FC<{
   etiqueta?: string;
 }> = ({ valorInicial = '', alElegir, etiqueta = 'Autocompletar desde HS Suite' }) => {
   const [q, setQ] = useState(valorInicial);
+  const [tocado, setTocado] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [lista, setLista] = useState<HotelSuite[] | null>(null);
   const [err, setErr] = useState('');
-  const buscar = async () => {
-    const t = q.trim();
-    if (!t) return;
+  const buscar = async (texto?: string) => {
+    const t = (texto ?? q).trim();
+    if (t.length < 2) { setLista(null); return; }
     setBuscando(true); setErr('');
     try {
       const res = await huellaService.buscarHoteles({ texto: t, limite: 10 });
@@ -302,6 +303,16 @@ const BuscadorSuiteCompacto: React.FC<{
       setBuscando(false);
     }
   };
+  useEffect(() => {
+    if (!tocado) return;
+    const t = q.trim();
+    if (t.length < 2) { setLista(null); return; }
+    let cancelado = false;
+    const timer = setTimeout(() => {
+      if (!cancelado) void buscar(t);
+    }, 280);
+    return () => { cancelado = true; clearTimeout(timer); };
+  }, [q, tocado]);
   return (
     <div className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -310,11 +321,11 @@ const BuscadorSuiteCompacto: React.FC<{
           <input
             className={`${input} py-1.5 text-xs`}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar hotel en HS Suite (nombre, municipio, cadena…)"
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void buscar(); } }}
+            onChange={(e) => { setTocado(true); setQ(e.target.value); }}
+            placeholder="Escriba al menos 2 letras para buscar en HS Suite…"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setTocado(true); void buscar(); } }}
           />
-          <button type="button" className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1" disabled={buscando || !q.trim()} onClick={() => void buscar()}>
+          <button type="button" className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1" disabled={buscando || q.trim().length < 2} onClick={() => void buscar()}>
             {buscando ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Buscar
           </button>
         </div>
@@ -325,7 +336,7 @@ const BuscadorSuiteCompacto: React.FC<{
         : <ul className="max-h-40 overflow-y-auto divide-y divide-slate-200 bg-white rounded-lg border border-slate-200">
             {lista.map((h) => (
               <li key={h.id}>
-                <button type="button" className="w-full text-left px-3 py-2 hover:bg-brand-50 text-xs flex items-center justify-between gap-2" onClick={() => { alElegir(h); setLista(null); }}>
+                <button type="button" className="w-full text-left px-3 py-2 hover:bg-brand-50 text-xs flex items-center justify-between gap-2" onClick={() => { setTocado(false); setQ(h.nombre_hotel?.trim() || q); alElegir(h); setLista(null); }}>
                   <span className="font-semibold text-slate-800 truncate">{h.nombre_hotel} <span className="font-normal text-slate-500">{[h.municipio, h.isla, h.cadena_hotelera].filter(Boolean).join(' · ')}</span></span>
                   <span className="text-[10px] text-slate-500 shrink-0">{h.num_habitaciones ? `${h.num_habitaciones} hab` : ''}{h.num_plazas ? ` · ${h.num_plazas} pl.` : ''}</span>
                 </button>

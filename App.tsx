@@ -1303,7 +1303,7 @@ const App: React.FC = () => {
                     setView('registros');
                   }
                 }}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-500/25 hover:bg-emerald-500/40 transition-all border border-emerald-300/40"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-all border border-emerald-200"
                 title="Abrir la vista cliente de registro diario de pesajes para este hotel"
               >
                 <Scale size={13} />

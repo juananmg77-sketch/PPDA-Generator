@@ -1,8 +1,10 @@
 // Plan de Circularidad (Ley 3/2022 Illes Balears) · HS GREEN. Biblioteca de planes guardados en la base (circ_planes) y un ejemplo de demostración que vive en el navegador (localStorage).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Building2, Settings, Gauge, ListChecks, ClipboardCheck, Scale, FileCheck, LayoutDashboard, Plus, Trash2, CheckCircle2, AlertTriangle, Printer, Download, RotateCcw, Lock, Unlock, TrendingUp, TrendingDown, Minus, Loader2, X, CloudDownload, Flame } from 'lucide-react';
+import { ArrowLeft, Building2, Settings, Gauge, ListChecks, ClipboardCheck, Scale, FileCheck, LayoutDashboard, Plus, Trash2, CheckCircle2, AlertTriangle, Printer, Download, RotateCcw, Lock, Unlock, TrendingUp, TrendingDown, Minus, Loader2, X, CloudDownload, Flame, Search } from 'lucide-react';
 import { ImportarHsManagerCircularidadModal } from './ImportarHsManagerCircularidadModal';
 import { ImportarHuellaCircularidadModal } from './ImportarHuellaCircularidadModal';
+import { centroDesdeHotel, organizacionDesdeHotel } from '../huella/hotelesSuite';
+import type { HotelSuite } from '../huella/hotelesSuite';
 import { AREAS, CATEGORIAS_HOTEL, INDICADORES, MEDIDAS, ORDEN_AREAS, REQUISITOS, tablaCamas } from '../circularidad/catalogo';
 import type { Area, CategoriaHotel, EstadoReq } from '../circularidad/catalogo';
 import { TRIMESTRES, camas, completitud, cumplimiento, evolucion, nombreArea, progresoAccion, progresoObjetivo, progresoPlan, progresoPorArea, resumenCumplimiento, valorIndicador, vacioSeg } from '../circularidad/plan';
@@ -278,12 +280,84 @@ const Resumen: React.FC<{ plan: Plan; anio: number; filasC: ReturnType<typeof cu
 };
 
 // ───────────────────────────── Ficha ─────────────────────────────
+const BuscadorSuiteCompacto: React.FC<{
+  valorInicial?: string;
+  alElegir: (h: HotelSuite) => void;
+  etiqueta?: string;
+}> = ({ valorInicial = '', alElegir, etiqueta = 'Autocompletar desde HS Suite' }) => {
+  const [q, setQ] = useState(valorInicial);
+  const [buscando, setBuscando] = useState(false);
+  const [lista, setLista] = useState<HotelSuite[] | null>(null);
+  const [err, setErr] = useState('');
+  const buscar = async () => {
+    const t = q.trim();
+    if (!t) return;
+    setBuscando(true); setErr('');
+    try {
+      const res = await huellaService.buscarHoteles({ texto: t, limite: 10 });
+      setLista(res);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBuscando(false);
+    }
+  };
+  return (
+    <div className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-slate-700">{etiqueta}</span>
+        <div className="flex-1 min-w-[200px] flex gap-1.5">
+          <input
+            className={`${input} py-1.5 text-xs`}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar hotel en HS Suite (nombre, municipio, cadena…)"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void buscar(); } }}
+          />
+          <button type="button" className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1" disabled={buscando || !q.trim()} onClick={() => void buscar()}>
+            {buscando ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Buscar
+          </button>
+        </div>
+      </div>
+      {err && <p className="text-[11px] text-red-600">{err}</p>}
+      {lista && (lista.length === 0
+        ? <p className="text-[11px] text-slate-500">No se encontraron hoteles en HS Suite con «{q}».</p>
+        : <ul className="max-h-40 overflow-y-auto divide-y divide-slate-200 bg-white rounded-lg border border-slate-200">
+            {lista.map((h) => (
+              <li key={h.id}>
+                <button type="button" className="w-full text-left px-3 py-2 hover:bg-brand-50 text-xs flex items-center justify-between gap-2" onClick={() => { alElegir(h); setLista(null); }}>
+                  <span className="font-semibold text-slate-800 truncate">{h.nombre_hotel} <span className="font-normal text-slate-500">{[h.municipio, h.isla, h.cadena_hotelera].filter(Boolean).join(' · ')}</span></span>
+                  <span className="text-[10px] text-slate-500 shrink-0">{h.num_habitaciones ? `${h.num_habitaciones} hab` : ''}{h.num_plazas ? ` · ${h.num_plazas} pl.` : ''}</span>
+                </button>
+              </li>
+            ))}
+          </ul>)}
+    </div>
+  );
+};
+
 const FichaPanel: React.FC<{ plan: Plan; cambiar: (f: (p: Plan) => Plan) => void }> = ({ plan, cambiar }) => {
   const f = plan.ficha;
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => cambiar((p) => ({ ...p, ficha: { ...p.ficha, [k]: v } }));
   const n = (k: 'habitaciones' | 'capacidad' | 'pernoctaciones' | 'superficie') => <input type="number" min={0} className={input} value={f[k] ?? ''} onChange={(e) => set(k, e.target.value === '' ? undefined : Number(e.target.value))} />;
+  const aplicarHotelSuite = (h: HotelSuite) => {
+    const dir = h.direccion_completa?.trim() || [h.municipio, h.isla].filter(Boolean).join(', ');
+    const emp = h.titular?.trim() || h.cadena_hotelera?.trim() || h.nombre_hotel?.trim() || '';
+    cambiar((p) => ({
+      ...p,
+      ficha: {
+        ...p.ficha,
+        establecimiento: h.nombre_hotel?.trim() || p.ficha.establecimiento,
+        empresa: emp || p.ficha.empresa,
+        direccion: dir || p.ficha.direccion,
+        ...(h.num_habitaciones ? { habitaciones: h.num_habitaciones } : {}),
+        ...(h.num_plazas ? { capacidad: h.num_plazas } : {}),
+      },
+    }));
+  };
   return (
     <div className={card}>
+      <BuscadorSuiteCompacto valorInicial={f.establecimiento} alElegir={aplicarHotelSuite} />
       <div className="grid md:grid-cols-2 gap-3">
         <Campo etiqueta="Nombre del establecimiento *"><input className={input} value={f.establecimiento} onChange={(e) => set('establecimiento', e.target.value)} /></Campo>
         <Campo etiqueta="Empresa a la que pertenece *"><input className={input} value={f.empresa} onChange={(e) => set('empresa', e.target.value)} /></Campo>
@@ -912,6 +986,7 @@ const CircularidadView: React.FC<{ onBack: () => void; currentUser: string }> = 
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [orgNueva, setOrgNueva] = useState('');
+  const [hotelSuiteSel, setHotelSuiteSel] = useState<HotelSuite | null>(null);
   const [anioInicioNuevo, setAnioInicioNuevo] = useState<number>(() => new Date().getFullYear());
   const [creando, setCreando] = useState(false);
 
@@ -932,15 +1007,51 @@ const CircularidadView: React.FC<{ onBack: () => void; currentUser: string }> = 
   };
   const crear = async () => {
     const esNueva = orgNueva === NUEVA_ORG;
-    if (esNueva ? !nombreNuevo.trim() : !orgs.find((o) => o.id === orgNueva)) return;
+    if (esNueva ? (!nombreNuevo.trim() && !hotelSuiteSel) : !orgs.find((o) => o.id === orgNueva)) return;
     setCreando(true); setError('');
     try {
-      const org = esNueva ? await huellaService.crearOrganizacion({ nombre: nombreNuevo.trim() }) : orgs.find((o) => o.id === orgNueva)!;
-      const centros = await huellaService.centros(org.id).catch(() => []);
-      const uno = centros.length === 1 ? centros[0] : undefined;
-      const plan = planVacio({ establecimiento: org.nombre, empresa: org.nombre, direccion: uno?.direccion ?? org.direccion ?? '', habitaciones: uno?.unidades_alojamiento ?? undefined }, anioInicioNuevo);
+      let org: Organizacion;
+      let capacidadSuite: number | undefined;
+      let direccionSuite = '';
+      let empresaSuite = '';
+      let habitacionesSuite: number | undefined;
+
+      if (esNueva && hotelSuiteSel) {
+        const baseOrg = organizacionDesdeHotel(hotelSuiteSel);
+        org = await huellaService.crearOrganizacion({ ...baseOrg, nombre: hotelSuiteSel.nombre_hotel?.trim() || baseOrg.nombre });
+        const centro = centroDesdeHotel(hotelSuiteSel);
+        await huellaService.crearCentro({ ...centro, organizacion_id: org.id }).catch(() => null);
+        empresaSuite = hotelSuiteSel.titular?.trim() || hotelSuiteSel.cadena_hotelera?.trim() || org.nombre;
+        direccionSuite = centro.direccion ?? [hotelSuiteSel.municipio, hotelSuiteSel.isla].filter(Boolean).join(', ');
+        habitacionesSuite = hotelSuiteSel.num_habitaciones ?? undefined;
+        capacidadSuite = hotelSuiteSel.num_plazas ?? undefined;
+      } else {
+        org = esNueva ? await huellaService.crearOrganizacion({ nombre: nombreNuevo.trim() }) : orgs.find((o) => o.id === orgNueva)!;
+        const centros = await huellaService.centros(org.id).catch(() => []);
+        const uno = centros.length === 1 ? centros[0] : undefined;
+        empresaSuite = org.razon_social?.trim() || org.nombre;
+        direccionSuite = uno?.direccion ?? org.direccion ?? '';
+        habitacionesSuite = uno?.unidades_alojamiento ?? undefined;
+        if (uno?.suite_hotel_id) {
+          const hs = await huellaService.buscarHoteles({ id: uno.suite_hotel_id, limite: 1 }).catch(() => []);
+          if (hs[0]) {
+            if (!habitacionesSuite && hs[0].num_habitaciones) habitacionesSuite = hs[0].num_habitaciones;
+            if (hs[0].num_plazas) capacidadSuite = hs[0].num_plazas;
+            if (!direccionSuite && hs[0].direccion_completa) direccionSuite = hs[0].direccion_completa;
+            if (!org.razon_social && hs[0].titular) empresaSuite = hs[0].titular;
+          }
+        }
+      }
+
+      const plan = planVacio({
+        establecimiento: hotelSuiteSel?.nombre_hotel?.trim() || org.nombre,
+        empresa: empresaSuite || org.nombre,
+        direccion: direccionSuite,
+        habitaciones: habitacionesSuite,
+        capacidad: capacidadSuite,
+      }, anioInicioNuevo);
       const fila = await circularidadService.crear(org.id, plan);
-      setNombreNuevo(''); setOrgNueva('');
+      setNombreNuevo(''); setOrgNueva(''); setHotelSuiteSel(null);
       setAbierto({ id: fila.id, organizacionId: org.id, plan: fila.plan });
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setCreando(false); }
@@ -963,20 +1074,35 @@ const CircularidadView: React.FC<{ onBack: () => void; currentUser: string }> = 
         <div className={card}>
           <h2 className="font-bold mb-3">Nuevo plan</h2>
           <div className="flex flex-wrap gap-2 items-center">
-            <select className={`${input} flex-1 min-w-[220px]`} value={orgNueva} onChange={(e) => setOrgNueva(e.target.value)} aria-label="Organización">
+            <select className={`${input} flex-1 min-w-[220px]`} value={orgNueva} onChange={(e) => { setOrgNueva(e.target.value); if (e.target.value !== NUEVA_ORG) setHotelSuiteSel(null); }} aria-label="Organización">
               <option value="">Elija la organización…</option>
               {sinPlan.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
-              <option value={NUEVA_ORG}>＋ Nueva organización (empezar desde cero)…</option>
+              <option value={NUEVA_ORG}>＋ Nuevo hotel (buscar en HS Suite o crear desde cero)…</option>
             </select>
-            {orgNueva === NUEVA_ORG && <input className={`${input} flex-1 min-w-[220px]`} value={nombreNuevo} onChange={(e) => setNombreNuevo(e.target.value)} placeholder="Nombre del establecimiento o empresa" aria-label="Nombre de la nueva organización" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') void crear(); }} />}
+            {orgNueva === NUEVA_ORG && (
+              <input className={`${input} flex-1 min-w-[220px]`} value={nombreNuevo} onChange={(e) => { setNombreNuevo(e.target.value); setHotelSuiteSel(null); }} placeholder="Nombre del establecimiento o empresa" aria-label="Nombre de la nueva organización" onKeyDown={(e) => { if (e.key === 'Enter') void crear(); }} />
+            )}
             <select className={`${input} w-auto`} value={anioInicioNuevo} onChange={(e) => setAnioInicioNuevo(Number(e.target.value))} aria-label="Año de inicio del plan" title="Año de inicio de vigencia del plan (5 años)">
               {Array.from({ length: new Date().getFullYear() + 2 - 2020 }, (_, i) => 2020 + i).map((a) => (
                 <option key={a} value={a}>Inicio {a} ({a}–{a + 4})</option>
               ))}
             </select>
-            <button className={btnP} disabled={!orgNueva || (orgNueva === NUEVA_ORG && !nombreNuevo.trim()) || creando} onClick={() => void crear()}>{creando ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Crear plan</button>
+            <button className={btnP} disabled={!orgNueva || (orgNueva === NUEVA_ORG && !nombreNuevo.trim() && !hotelSuiteSel) || creando} onClick={() => void crear()}>{creando ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Crear plan</button>
           </div>
-          <p className="text-xs text-slate-500 mt-2">Se crea un plan por establecimiento. Si la organización ya existe (son las de Huella de carbono), la ficha se rellena con sus datos; si es nueva, se crea la organización y el plan parte de cero, y los datos se completan en la configuración del establecimiento (engranaje).</p>
+          {orgNueva === NUEVA_ORG && (
+            <div className="mt-3">
+              <BuscadorSuiteCompacto
+                etiqueta="Buscar en BBDD de HS Suite"
+                alElegir={(h) => { setHotelSuiteSel(h); setNombreNuevo(h.nombre_hotel?.trim() || ''); }}
+              />
+              {hotelSuiteSel && (
+                <p className="text-xs text-emerald-700 font-semibold -mt-2 mb-1">
+                  ✓ Seleccionado de HS Suite: {hotelSuiteSel.nombre_hotel} ({[hotelSuiteSel.titular, hotelSuiteSel.municipio, hotelSuiteSel.num_habitaciones ? `${hotelSuiteSel.num_habitaciones} hab.` : null, hotelSuiteSel.num_plazas ? `${hotelSuiteSel.num_plazas} plazas` : null].filter(Boolean).join(' · ')})
+                </p>
+              )}
+            </div>
+          )}
+          <p className="text-xs text-slate-500 mt-2">Se crea un plan por establecimiento. Si la organización ya existe en Huella de carbono (o la buscas en HS Suite), la ficha se rellena automáticamente con sus datos.</p>
         </div>
         <div className={card}>
           <h2 className="font-bold mb-3">Planes guardados</h2>

@@ -67,7 +67,7 @@ const Editor: React.FC<{ plan0: Plan; organizacionId?: string; demo: boolean; cl
   const ultimo = useRef(plan0);
   const [tab, setTab] = useState<Pestana>('resumen');
   const aniosDatos = useMemo(() => Object.keys(plan.datos).map(Number).sort((a, b) => a - b), [plan.datos]);
-  const [anio, setAnio] = useState<number>(() => aniosDatos[aniosDatos.length - 1] ?? new Date().getFullYear());
+  const [anio, setAnio] = useState<number>(() => aniosDatos[aniosDatos.length - 1] ?? Math.min(Math.max(new Date().getFullYear(), plan0.ficha.vigenciaDesde), plan0.ficha.vigenciaHasta));
   const [modalMedida, setModalMedida] = useState(false);
   const [config, setConfig] = useState(false);
   const volcar = async (p: Plan) => {
@@ -89,7 +89,15 @@ const Editor: React.FC<{ plan0: Plan; organizacionId?: string; demo: boolean; cl
     onSalir();
   };
 
-  const aniosOpc = useMemo(() => { const s = new Set<number>(aniosDatos); s.add(anio); for (let a = plan.ficha.vigenciaDesde; a <= plan.ficha.vigenciaHasta; a++) s.add(a); return [...s].sort((a, b) => a - b); }, [aniosDatos, anio, plan.ficha.vigenciaDesde, plan.ficha.vigenciaHasta]);
+  const aniosOpc = useMemo(() => {
+    const s = new Set<number>(aniosDatos);
+    for (let a = plan.ficha.vigenciaDesde; a <= plan.ficha.vigenciaHasta; a++) s.add(a);
+    if (s.size === 0) s.add(anio);
+    return [...s].sort((a, b) => a - b);
+  }, [aniosDatos, anio, plan.ficha.vigenciaDesde, plan.ficha.vigenciaHasta]);
+  useEffect(() => {
+    if (!aniosOpc.includes(anio)) setAnio(aniosOpc[aniosOpc.length - 1]);
+  }, [aniosOpc, anio]);
   const filasC = useMemo(() => cumplimiento(plan, HOY), [plan]);
   const rc = resumenCumplimiento(filasC);
   const cerradoAnio = !!plan.seguimiento[anio]?.cerrado;
@@ -167,9 +175,9 @@ const Editor: React.FC<{ plan0: Plan; organizacionId?: string; demo: boolean; cl
             {['seguimiento', 'informe'].includes(tab) && selectorAnio}
           </div>
 
-          {tab === 'resumen' && aniosDatos.length > 0 && (
+          {tab === 'resumen' && aniosOpc.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Año del resumen">
-              {aniosDatos.map((a) => (
+              {aniosOpc.map((a) => (
                 <button key={a} role="tab" aria-selected={a === anio} onClick={() => setAnio(a)}
                   className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${a === anio ? 'text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}`}
                   style={a === anio ? { background: '#0002C9' } : undefined}>{a}</button>
@@ -357,9 +365,9 @@ const Equipo: React.FC<{ plan: Plan; cambiar: (f: (p: Plan) => Plan) => void }> 
   );
 };
 
-const IndicadoresPanel: React.FC<{ plan: Plan; organizacionId?: string; anio: number; cambiar: (f: (p: Plan) => Plan) => void; aniosOpc: number[]; setAnio: (a: number) => void }> = ({ plan, organizacionId, anio, cambiar, setAnio }) => {
+const IndicadoresPanel: React.FC<{ plan: Plan; organizacionId?: string; anio: number; cambiar: (f: (p: Plan) => Plan) => void; aniosOpc: number[]; setAnio: (a: number) => void }> = ({ plan, organizacionId, anio, cambiar, aniosOpc, setAnio }) => {
   const ant = anio - 1;
-  const anios = [...new Set([...Object.keys(plan.datos).map(Number), anio])].sort((a, b) => a - b);
+  const anios = aniosOpc;
   const anterior = anios[0] - 1;
   const siguiente = anios[anios.length - 1] + 1;
   const dentroVigencia = siguiente <= plan.ficha.vigenciaHasta;
@@ -384,17 +392,19 @@ const IndicadoresPanel: React.FC<{ plan: Plan; organizacionId?: string; anio: nu
           <button key={k} role="tab" aria-selected={vista === k} onClick={() => setVista(k)} className={`px-4 py-2 transition-colors ${vista === k ? 'text-white' : 'text-slate-700 hover:bg-slate-50'}`} style={vista === k ? { background: '#0002C9' } : undefined}>{n}</button>
         ))}
       </div>
-      {vista === 'evolucion' ? <Evolucion plan={plan} anio={anios[anios.length - 1]} /> : <>
+      {vista === 'evolucion' ? <Evolucion plan={plan} anios={anios} /> : <>
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Año de evaluación">
-        <button onClick={anioAnterior} title={`Añadir año histórico ${anterior}`}
+        <button onClick={anioAnterior} title={`Ampliar el plan hacia atrás añadiendo ${anterior}`}
           className="px-2.5 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 inline-flex items-center gap-1"><Plus size={13} /> {anterior}</button>
         {anios.map((a) => (
           <button key={a} role="tab" aria-selected={a === anio} onClick={() => setAnio(a)}
             className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${a === anio ? 'text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}`}
             style={a === anio ? { background: '#0002C9' } : undefined}>{a}</button>
         ))}
-        <button onClick={nuevoAnio} disabled={!dentroVigencia} title={dentroVigencia ? `Añadir ${siguiente} y entrar sus datos por área` : `El plan termina en ${plan.ficha.vigenciaHasta}: renueve el plan para seguir`}
-          className="px-3 py-2 rounded-lg text-sm font-bold bg-green-50 text-green-800 border border-green-200 hover:bg-green-100 disabled:opacity-40 inline-flex items-center gap-1"><Plus size={15} /> {siguiente}</button>
+        {dentroVigencia && (
+          <button onClick={nuevoAnio} title={`Añadir ${siguiente} y entrar sus datos por área`}
+            className="px-3 py-2 rounded-lg text-sm font-bold bg-green-50 text-green-800 border border-green-200 hover:bg-green-100 inline-flex items-center gap-1"><Plus size={15} /> {siguiente}</button>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {organizacionId && (
             <button onClick={() => setHuellaAbierto(true)}
@@ -502,9 +512,8 @@ const Spark: React.FC<{ valores: Array<number | undefined>; color: string; mejor
   );
 };
 
-const Evolucion: React.FC<{ plan: Plan; anio: number }> = ({ plan, anio }) => {
+const Evolucion: React.FC<{ plan: Plan; anios: number[] }> = ({ plan, anios }) => {
   const [abierto, setAbierto] = useState<string | null>(null);
-  const anios = Object.keys(plan.datos).map(Number).sort((a, b) => a - b).filter((a) => a <= anio);
   const ev = evolucion(plan, anios);
   return (
     <div className="space-y-4">

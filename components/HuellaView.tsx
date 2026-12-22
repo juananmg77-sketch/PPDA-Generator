@@ -286,12 +286,35 @@ export const HuellaView: React.FC<{ onBack: () => void; currentUser: string; rol
               </div>
               {esConsultor && <button className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg border transition-colors ${tab === 'ajustes' ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`} onClick={() => setTab('ajustes')} title="Organización, centros y ajustes del cálculo"><Settings size={14} /> Organización y ajustes</button>}
               {inv && (
-                <div className="flex items-center gap-2">
-                  <select className="text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 cursor-pointer" value={inv.id} onChange={(e) => { setInvId(e.target.value); setTab('resumen'); }} aria-label="Año del cálculo">
-                    {[...invs].sort((a, b) => b.anio - a.anio).map((i) => <option key={i.id} value={i.id}>Cálculo {i.anio}{i.estado === 'borrador' ? ' · borrador' : ''}</option>)}
-                  </select>
-                  {esConsultor && <button className="flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white" onClick={() => setNuevoAnio(true)} title="Crear el cálculo de otro año para esta organización"><Plus size={13} /> Nuevo año</button>}
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-lg ${(ESTADO_CALCULO[inv.estado] ?? ESTADO_CALCULO.borrador).chip}`}>{(ESTADO_CALCULO[inv.estado] ?? ESTADO_CALCULO.borrador).texto}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Años con cálculo">
+                    {[...invs].sort((a, b) => a.anio - b.anio).map((i) => {
+                      const activo = i.id === inv.id;
+                      const est = ESTADO_CALCULO[i.estado] ?? ESTADO_CALCULO.borrador;
+                      return (
+                        <button
+                          key={i.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={activo}
+                          onClick={() => { setInvId(i.id); setTab('resumen'); }}
+                          title={`Cálculo ${i.anio} · ${est.texto}`}
+                          className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg border transition-colors ${
+                            activo
+                              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                              : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                          }`}
+                        >
+                          <span>{i.anio}</span>
+                          {i.estado !== 'borrador' && (
+                            <span className={`w-1.5 h-1.5 rounded-full ${activo ? 'bg-emerald-400' : 'bg-emerald-600'}`} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {esConsultor && <button className="flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white" onClick={() => setNuevoAnio(true)} title="Crear el cálculo de otro año para esta organización"><Plus size={13} /> Nuevo año</button>}
+                  <span className={`text-xs font-bold px-2.5 py-1.5 rounded-lg ${(ESTADO_CALCULO[inv.estado] ?? ESTADO_CALCULO.borrador).chip}`}>{(ESTADO_CALCULO[inv.estado] ?? ESTADO_CALCULO.borrador).texto}</span>
                 </div>
               )}
             </div>

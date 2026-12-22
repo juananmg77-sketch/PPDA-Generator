@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { DiagnosisItem, SistemaMedicionTipo } from '../types';
+import type { PesajeRow } from '../services/pesajesService';
+import { buildMirrorDiagnosis } from '../utils/paretoStrategy';
 import {
-  Lightbulb, AlertCircle, ChevronDown, Scale, Cpu, CalendarRange, Eye, Building2
+  Lightbulb, AlertCircle, ChevronDown, Scale, Cpu, CalendarRange, Eye, Building2, Sparkles
 } from 'lucide-react';
 import {
   Target, Package, ChefHat, UtensilsCrossed, Layers, BarChart2, GraduationCap, Leaf
@@ -12,6 +14,7 @@ interface DiagnosisFormProps {
   onChange: (data: DiagnosisItem[]) => void;
   scope?: 'individual' | 'corporate';
   hotels?: { nombreComercial: string }[];
+  registros?: PesajeRow[];
 }
 
 // ─── Sistemáticas de medición ─────────────────────────────────────────────────
@@ -128,9 +131,10 @@ const STAGE_CONFIG = [
   },
 ];
 
-export const DiagnosisForm: React.FC<DiagnosisFormProps> = ({ data, onChange, scope = 'individual', hotels = [] }) => {
+export const DiagnosisForm: React.FC<DiagnosisFormProps> = ({ data, onChange, scope = 'individual', hotels = [], registros = [] }) => {
   const [collapsedStages, setCollapsedStages] = useState<Set<string>>(new Set());
   const [expandedMedicion, setExpandedMedicion] = useState<Set<string>>(new Set());
+  const [diagBanner, setDiagBanner] = useState<string | null>(null);
   const isCorporate = scope === 'corporate' && hotels.length > 0;
 
   const toggleStage = (etapa: string) => {
@@ -169,6 +173,36 @@ export const DiagnosisForm: React.FC<DiagnosisFormProps> = ({ data, onChange, sc
 
   return (
     <div className="space-y-4">
+      {!isCorporate && registros.length > 0 && (() => {
+        const isWinnow = registros.some((r: any) => r.registrado_por === 'winnow-sync');
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3">
+            <div className="text-xs text-slate-700">
+              <span className="font-black text-emerald-900">
+                {isWinnow ? 'Mediciones Winnow detectadas' : 'Mediciones registradas detectadas'} ({registros.length} registros):
+              </span>{' '}
+              <span>genera el diagnóstico inicial coherente con las primeras mediciones reales.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = buildMirrorDiagnosis(data, registros);
+                const activeCount = next.filter(i => i.genera).length;
+                onChange(next);
+                setDiagBanner(`Diagnóstico actualizado con ${activeCount} puntos críticos coherentes con las primeras mediciones.`);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition-colors"
+            >
+              <Sparkles size={14} /> {isWinnow ? 'Proponer Diagnóstico desde Winnow' : 'Proponer Diagnóstico desde Mediciones'}
+            </button>
+          </div>
+        );
+      })()}
+      {diagBanner && (
+        <div className="rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-bold text-emerald-800">
+          {diagBanner}
+        </div>
+      )}
       {STAGE_CONFIG.map((stage) => {
         const items = data.filter(i => i.etapa === stage.etapa);
         if (items.length === 0) return null;

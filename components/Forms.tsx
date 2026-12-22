@@ -228,6 +228,23 @@ export const FOOD_TAXONOMY: CatGroup[] = [
     ],
   },
 ];
+
+export const FOOD_CATEGORY_ALIASES: Record<string, string> = {
+  recortes_fruta: 'cascara_naranja',
+};
+
+export const normalizeFoodCategoryId = (catId: string): string =>
+  FOOD_CATEGORY_ALIASES[catId] || catId;
+
+export const normalizeDesgloseKg = (desglose?: Record<string, number>): Record<string, number> => {
+  if (!desglose) return {};
+  const out: Record<string, number> = {};
+  Object.entries(desglose).forEach(([k, v]) => {
+    const norm = normalizeFoodCategoryId(k);
+    out[norm] = (out[norm] || 0) + (Number(v) || 0);
+  });
+  return out;
+};
 const MODULOS_IA = ['Desayuno', 'Almuerzo', 'Cena', 'Cocina', 'Almacén', 'Room Service'];
 
 // --- STYLES ---
